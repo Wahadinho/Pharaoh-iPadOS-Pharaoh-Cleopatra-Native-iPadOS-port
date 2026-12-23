@@ -1,6 +1,6 @@
 # Trackpad controls: results
 
-Tested 23 December 2026 on a Mac with a screen of 1728x1117 points. The tests feed movements into the port's own code. The first try on a real trackpad, at 640x480, found it slow, jumpy and drifting up and down; what changed since is below and has not been tried by hand yet.
+Tested 23 December 2026 on a Mac with a screen of 1728x1117 points. The tests feed movements into the port's own code. The first try on a real trackpad, at 640x480, found it slow, jumpy and drifting up and down; what changed since is below. The second try, also at 640x480, felt right.
 
 | Movement | What it does |
 |---|---|
@@ -44,6 +44,6 @@ The game has no zoom, so a pinch does nothing.
 
 ## Not checked
 
-- The changes above on a real trackpad: whether the speed feels right, and gliding.
+- On a real trackpad: the largest size, twisting, lists and the world map.
 - A real mouse wheel.
 - The other lists: family registry, messages, mission text and mission choice.
