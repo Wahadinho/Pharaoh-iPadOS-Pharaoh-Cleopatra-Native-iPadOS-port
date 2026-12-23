@@ -8,10 +8,10 @@ Run again, it starts from the unchanged files, which it keeps as *.orig.
 import os, re, sys
 D = sys.argv[1]; MARK = '/* changed by port/wide.py */\n'
 W, H, DX = '(uint32_t)port_w', '(uint32_t)port_h', '(uint32_t)(port_w - 1024)'
-HEAD = MARK + r'''__attribute__((weak)) int port_w = 1024, port_h = 768, port_large = 0, port_ox = 0, port_oy = 0, port_inside = 0, port_seen = 0;      /* port/screen.m has the real ones */
+HEAD = MARK + r'''__attribute__((weak)) int port_w = 1024, port_h = 768, port_large = 0, port_ox = 0, port_oy = 0, port_inside = 0, port_seen = 0, port_show = 0;      /* port/screen.m has the real ones */
 __attribute__((weak)) uint32_t port_scratch = 0, port_arrow[2] = { 0, 0 };
-#define PORT_COLS ((port_w - 184 + 59) / 60 + (port_w > 1024))
-#define PORT_ROWS ((port_h > 768 || port_w > 1024 ? port_h - 30 + 14 + 30 : port_h - 30) / 15 + 1)
+#define PORT_COLS ((port_w - 184 + 59) / 60)
+#define PORT_ROWS ((port_h > 768 ? port_h - 30 + 14 : port_h - 30) / 15 + 1)
 #define PORT_MIN(a, b) ((uint32_t)((int)(a) < (int)(b) ? (int)(a) : (int)(b)))
 #define PORT_DRAW(img, x, y) do { PUSH32(esp, y); PUSH32(esp, x); PUSH32(esp, img); ecx = 0xF55BB0u; RECOMP_CALL(sub_0053E590); } while (0)
 /* a painting smaller than the screen lies in its middle, on black */
@@ -26,15 +26,20 @@ static void port_page(void) {
 }
 /* The map moves by whole columns and pairs of rows. So that fingers can slide it by pixels, the game draws it as ever, but into a buffer of its own with a column and two rows
    more, and the part that shows is copied from there, port_ox x port_oy pixels further. That also keeps the map off the side panel (its floor tiles know no clipping). */
-#define PORT_MAP (port_scratch && MEM32(0xE38DB0) == (uint32_t)port_w && (MEM32(0x70E464) == PORT_COLS || MEM32(0x70E464) == PORT_COLS + 2) && MEM32(0x70E460) == PORT_ROWS)
+#define PORT_MAP (port_show != 0)
+/* The game sets the view here, with columns and rows as arguments. port_show is how wide the map is on the screen, 0 for the little picture of the city in a message, 5 columns wide. */
+static void port_view(uint32_t columns, uint32_t rows) {
+    int c = (int)MEM32(columns), w = (int)MEM32(0xE38DB0); port_show = 0; if (!port_scratch || c < 8 || w > port_w || (int)MEM32(0xE38DAC) > port_h) return;
+    port_show = w == port_w ? port_w - (c == PORT_COLS ? 186 : 66) : c * 60 - 2; MEM32(columns) += 1, MEM32(rows) += 2;
+}
 static void port_map(int end) {
-    static uint32_t picture, pitch, width; int n = port_w - (MEM32(0x70E464) == PORT_COLS ? 186 : 66);
+    static uint32_t picture, pitch, width; int h = (int)MEM32(0xE38DAC);
     if (!end) {
         if (!PORT_MAP) return; port_inside = 1, picture = MEM32(0xE92E18), pitch = MEM32(0xE38D94), width = MEM32(0xE38D9C);
         MEM32(0xE92E18) = port_scratch, MEM32(0xE38D9C) = port_w + 128, MEM32(0xE38D94) = (port_w + 128) * 2; return;
     }
     if (!port_inside) return; port_inside = 0, MEM32(0xE92E18) = picture, MEM32(0xE38D94) = pitch, MEM32(0xE38D9C) = width;
-    for (int y = 30; y < port_h; y++) memcpy((void *)(RECOMP_MEM_BASE + picture + (size_t)y * pitch), (void *)(RECOMP_MEM_BASE + port_scratch + (size_t)(y + port_oy) * (size_t)(port_w + 128) * 2 + (size_t)port_ox * 2), (size_t)n * 2);
+    for (int y = 30; y < h; y++) memcpy((void *)(RECOMP_MEM_BASE + picture + (size_t)y * pitch), (void *)(RECOMP_MEM_BASE + port_scratch + (size_t)(y + port_oy) * (size_t)(port_w + 128) * 2 + (size_t)port_ox * 2), (size_t)port_show * 2);
 }
 /* Every turn a page checks its buttons here: x, y, records of 36 bytes, how many. Those with picture 8 or 12 of group 365 are the arrows at a list's ends, up and down. */
 static void port_buttons(uint32_t r, int n) {
@@ -55,6 +60,7 @@ S.append((0x4148FB, 'eax = ', 'MEM32(0xE38E68) = eax = '))
 # the map: rows and columns with the side panel hidden (4DDEC0) and shown (4DDF20), and where the panel begins
 sub('PORT_ROWS', '0x32u', 0x4DDEF2, 0x4DDF48); sub('PORT_COLS + 2', '0x10u', 0x4DDEF4); sub('PORT_COLS', '0xEu', 0x4DDF4A)
 sub('port_w - 186', '0x346u', 0x51E974); sub('port_w - 66', '0x3BEu', 0x51E97E)
+S.append((0x4303A0, 'ecx = ', 'port_view(esp + 0x14, esp + 0x18); ecx = '))
 S += [(0x430D30, 'eax = ', 'port_map(0); eax = '), (0x430E56, 'RECOMP_FLAGS_OUT();', 'port_map(1); RECOMP_FLAGS_OUT();'), (0x430E60, 'eax = ', 'port_map(0); eax = '), (0x430EEC, 'RECOMP_FLAGS_OUT();', 'port_map(1); RECOMP_FLAGS_OUT();')]
 # which tile is at a point, and where a tile is (for what is drawn over the map)
 sub('PORT_IN_X(MEM32(0xE38E34))', 'MEM32(0xE38E34)', 0x430794); sub('PORT_IN_Y(MEM32(0xE38E30))', 'MEM32(0xE38E30)', 0x4307D0)
