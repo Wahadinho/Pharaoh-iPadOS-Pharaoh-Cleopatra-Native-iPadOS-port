@@ -57,7 +57,7 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 - Speech and the single sounds of buildings. Only music and film sound were compared.
 - Big cities, later missions, battles, monuments, the Mission Editor beyond its first list, Cleopatra's missions.
 - Long sessions. The longest run was about four and a half minutes.
-- Whether 60 steps a second at 100% feels right: it is our choice, just above the 90% setting's 45.
+- The speed next to the original game on a PC. The 16 ms at 100% are our choice, but Julius, the open-source rebuild of Caesar III, has the same table and the same 16 ms (`src/game/speed.c`). A game month takes about 12 seconds at 100%. Akhenaten, the rebuild of Pharaoh, starts at 80%.
 
 ## Next
 
