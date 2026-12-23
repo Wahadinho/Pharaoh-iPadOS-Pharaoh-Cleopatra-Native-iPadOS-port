@@ -155,10 +155,10 @@ static void rest(double left) {
     if (wait <= 0) { if (port_seconds() - left >= 0.0003) return; wait = 1; }
     hle_block_begin(); @autoreleasepool { [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:wait / 1000.0] inMode:NSDefaultRunLoopMode dequeue:NO]; } hle_block_end();
 }
-// A new player starts at a calm speed. The game's own normal is 90% and 70% for scrolling, but it takes a PC with 23 MB of memory or less for a slow one and starts that at 100%,
+// A new player starts at the game's own normal speed, 90% and 70% for scrolling. Left alone, the game takes a PC with 23 MB of memory or less for a slow one and starts that at 100%,
 // and GOG's Pharaoh.ini gives the size as RAM=-1. Whoever has a settings file keeps what is in it.
 int port_new_player;                                  // port/main.m
-static void first_settings(void) { if (port_new_player && G32(0xE38E6C)) port_new_player = 0, G32(0xE38E6C) = 50, G32(0xE38E70) = 70; }
+static void first_settings(void) { if (port_new_player && G32(0xE38E6C)) port_new_player = 0, G32(0xE38E6C) = 90, G32(0xE38E70) = 70; }
 void port_screen_pump(void) {
     if (!pthread_main_np()) return; first_settings(); present(); static double last, left; double now = port_seconds();
     rest(left); now = port_seconds();

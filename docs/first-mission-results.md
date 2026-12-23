@@ -44,7 +44,7 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 | 50% | 9 | 9 |
 | 30% | 4 | 4 |
 
-**The starting speed is ours: 50%, with 70% for scrolling.** The game's own normal is 90% and 70%. But it starts a PC with 23 MB of memory or less at 100% and 100%, and GOG's `Pharaoh.ini` gives the memory as `RAM=-1`, so every new player would get that. A speed the player chooses is kept (`first_settings` in `port/screen.m`).
+**New players start at the game's own normal speed: 90%, with 70% for scrolling.** Left alone, the game starts a PC with 23 MB of memory or less at 100% and 100%, and GOG's `Pharaoh.ini` gives the memory as `RAM=-1`, so every new player would get that. A speed the player chooses is kept (`first_settings` in `port/screen.m`).
 
 ## Found and fixed
 
