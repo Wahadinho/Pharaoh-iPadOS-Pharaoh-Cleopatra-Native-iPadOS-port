@@ -1,4 +1,14 @@
-"""Derive our copy of pcrecomp's recomp_types.h (third_party stays unmodified): patch_runtime.py <outdir>.
+"""Derive our copies of a few pcrecomp runtime files (third_party stays unmodified): patch_runtime.py <outdir>.
+
+host_lite.c     threads keep their SSE registers and x87 integers across a hand-over; a call to an unknown address or an unwritten
+                import says who made it.
+kernel32_crt.c  guest threads get a 32 MB host stack.
+module.c        the DLLs we translated answer GetProcAddress.
+kernel32_ext.c  a folder only the player's files have (Save) can be listed.
+user32.c        room for all of the game's cursors.
+ddraw.c         a new screen mode is announced to the game's window (WM_DISPLAYCHANGE).
+kernel32.c      a waiting thread looks at what it waits for without stopping the thread that runs, and takes over only when it can go on.
+recomp_types.h  as follows.
 
 The translated code's view of the machine, made faster: the registers lie side by side in one block, and guest memory is plain, not
 volatile (one thread at a time runs translated code, and it changes only at imports, which the compiler can't see into).
@@ -74,3 +84,46 @@ static inline int64_t fp_i64(double r) { return r >= -9223372036854775808.0 && r
     ('RECOMP_WEAK uint32_t g_flag_k, g_flag_a, g_flag_b, g_flag_cf;\n', ''),
     ('extern RECOMP_HOSTDATA uint32_t g_cur_func;\n', '', 2),
 ] + [(f'(*(volatile {t}*)ADDR(addr))', f'(*({t}*)ADDR(addr))') for t in ('uint8_t  ', 'uint16_t ', 'uint32_t ', 'uint64_t ', 'float    ', 'double   ')], os.path.join(R, '../recomp32/'))
+patch('host_lite.c', [
+    ('uint32_t  g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi, g_ebp;', '#ifdef RECOMP_THREADS\nunsigned long recomp_machine_key;               /* each thread\'s block (recomp_types.h), freed when the thread ends */\n__attribute__((constructor)) static void machine_key(void) { pthread_key_t k; if (pthread_key_create(&k, free)) abort(); recomp_machine_key = k; }\nstruct recomp_machine *recomp_machine_new(void) {\n    void *m; if (posix_memalign(&m, 64, sizeof(struct recomp_machine))) abort();\n    memset(m, 0, sizeof(struct recomp_machine)); pthread_setspecific((pthread_key_t)recomp_machine_key, m); return m;\n}\n#define HLE_PER_THREAD __thread\n#else\nstruct recomp_machine g_machine;\n#define HLE_PER_THREAD\n#endif'),
+    only_shared('double   g_stbuf[X87_RING], *g_stp = g_stbuf + X87_RING / 2;\nint64_t  g_sti64buf[X87_RING], *g_sti64p = g_sti64buf + X87_RING / 2;\n'),
+    ('uint16_t  g_fpu_cw = 0x027F;\nuint16_t  g_seg_cs, g_seg_ds, g_seg_es, g_seg_fs, g_seg_gs, g_seg_ss;\nuint64_t  g_mm[8];\nxmm_t     g_xmm[8];\nuint32_t  g_mxcsr = 0x1F80;\nuint32_t  g_fs_base, g_gs_base;\n',
+     'uint16_t  g_seg_cs, g_seg_ds, g_seg_es, g_seg_fs, g_seg_gs, g_seg_ss;\n#ifndef RECOMP_THREADS\nuint16_t  g_fpu_cw = 0x027F;\nuint64_t  g_mm[8];\nxmm_t     g_xmm[8];\nuint32_t  g_mxcsr = 0x1F80;\nuint32_t  g_fs_base, g_gs_base;\n#endif\n'),
+    ('static uint32_t g_last_import_va;', 'static HLE_PER_THREAD uint32_t g_last_import_va;'),
+    ('static volatile uint32_t g_pending_shim;', 'static HLE_PER_THREAD volatile uint32_t g_pending_shim;'),
+    ('uint32_t  g_cur_func;\n', ''),
+    ('    uint64_t mm[8];\n} regs_t;', '    uint64_t mm[8];\n    xmm_t    xmm[8];\n    int64_t  sti[8];\n    uint32_t mxcsr;\n} regs_t;'),
+    ('    memcpy(r->mm, g_mm, sizeof g_mm);\n}', '    memcpy(r->mm, g_mm, sizeof g_mm);\n    memcpy(r->xmm, g_xmm, sizeof g_xmm); r->mxcsr = g_mxcsr; memcpy(r->sti, g_st_i64, sizeof r->sti);\n}'),
+    ('    memcpy(g_mm, r->mm, sizeof g_mm);\n}', '    memcpy(g_mm, r->mm, sizeof g_mm);\n    memcpy(g_xmm, r->xmm, sizeof g_xmm); g_mxcsr = r->mxcsr; memcpy(g_st_i64, r->sti, sizeof r->sti);\n}'),
+    ('            g_ms.r.fpu_cw = 0x027F;\n', '            g_ms.r.fpu_cw = 0x027F;\n            g_ms.r.mxcsr  = 0x1F80;\n#ifdef RECOMP_THREADS\n            g_stp = g_stbuf + X87_RING / 2, g_sti64p = g_sti64buf + X87_RING / 2;\n#endif\n'),
+        ('#define MAX_SHIMS  2048', '#define MAX_SHIMS  8192'),
+    ('recomp_func_t recomp_lookup_manual(uint32_t va) { (void)va; return NULL; }', 'recomp_func_t port_lookup(uint32_t va);      /* port/main.m */\nvoid port_unimplemented(const char *name);\nrecomp_func_t recomp_lookup_manual(uint32_t va) { (void)va; return NULL; }'),
+    ('    if (va < SHIM_BASE || va >= SHIM_BASE + SHIM_STEP * (uint32_t)g_shim_n) return NULL;\n', '    if (va < SHIM_BASE || va >= SHIM_BASE + SHIM_STEP * (uint32_t)g_shim_n) return port_lookup(va);\n'),
+    ('const char *hle_name(uint32_t va) {', 'uint32_t hle_resolve_nth(const char *name, int nth) {\n    for (int i = 0; i < g_shim_n; i++) if (!strcmp(g_shim[i].name, name) && nth-- == 0) return g_shim[i].va;\n    return 0;\n}\nconst char *hle_name(uint32_t va) {'),
+    ('    const char *nm = hle_name(g_last_import_va);\n', '    const char *nm = hle_name(g_last_import_va);\n    port_unimplemented(nm);\n'),
+])
+patch('kernel32_crt.c', [   # lifted code needs far more host stack than the 512 KB a Mac thread gets
+    ('    pthread_t t;\n    if (!h || pthread_create(&t, NULL, thread_trampoline, a) != 0)', '    pthread_t t; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 32u << 20);\n    if (!h || pthread_create(&t, &at, thread_trampoline, a) != 0)'),
+])
+patch('module.c', [
+    ('    if (!va) {\n        fprintf(stderr, "[module] GetProcAddress(', '    extern uint32_t port_proc_address(uint32_t base, uint32_t name); extern int port_trace(const char *);\n    if (!va) va = port_proc_address(A32(0), n);\n    if (!va && !port_trace("load")) { hle_set_last_error(ERROR_PROC_NOT_FOUND); RET(0, 2); }\n    if (!va) {\n        fprintf(stderr, "[module] GetProcAddress('),
+])
+patch('kernel32.c', [
+    ('uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {', """static int worth_a_look(int n, const uint32_t *h) {
+    for (int i = 0; i < n; i++) {
+        int t = hle_handle_type(h[i]); void *o = t == HLE_H_EVENT || t == HLE_H_MUTEX || t == HLE_H_SEMAPHORE ? hle_handle_obj(h[i], t) : NULL;
+        if (t == HLE_H_THREAD ? hle_thread_done(h[i]) : !o ? h[i] < 0xFFFFFFFEu : t == HLE_H_EVENT ? ((volatile hevent *)o)->signaled : t == HLE_H_SEMAPHORE ? ((volatile hsem *)o)->count > 0 : (!((volatile hmutex *)o)->owner || ((volatile hmutex *)o)->owner == hle_thread_id())) return 1;
+    }
+    return 0;
+}
+uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {"""),
+    ('        usleep(timeout == 0 ? 0 : 200);\n', '        usleep(timeout == 0 ? 0 : 200);\n        for (int k = 0; timeout && k < 250 && !hle_wait_hook && (timeout == INFINITE || ticks_ms() - start < timeout) && !worth_a_look(n, h); k++) usleep(200);\n'),
+])
+patch('user32.c', [('#define MAX_CURSORS 16', '#define MAX_CURSORS 64')])      # the game has 21
+patch('ddraw.c', [     # Windows tells the windows about a new mode (WM_DISPLAYCHANGE): from it the game learns where the screen's edges are, which scroll the map
+    ('static void set_mode(int w, int h, int bpp) {\n', 'uint32_t hle_send(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp);\nuint32_t hle_first_hwnd(void);\nstatic void set_mode(int w, int h, int bpp) {\n'),
+    ('[ddraw] SetDisplayMode(%dx%dx%d)\\n", w, h, bpp);\n', '[ddraw] SetDisplayMode(%dx%dx%d)\\n", w, h, bpp);\n    if (hle_first_hwnd()) hle_send(hle_first_hwnd(), 0x7E, (uint32_t)bpp, (uint32_t)h << 16 | (uint32_t)w);\n'),
+])
+patch('kernel32_ext.c', [
+    ('sizeof overlay_dir) == 1 && (f->base = opendir(f->dir))) {\n        snprintf(f->base_dir, sizeof f->base_dir, "%s", f->dir);', 'sizeof overlay_dir) == 1) {\n        if ((f->base = opendir(f->dir))) snprintf(f->base_dir, sizeof f->base_dir, "%s", f->dir);'),
+])

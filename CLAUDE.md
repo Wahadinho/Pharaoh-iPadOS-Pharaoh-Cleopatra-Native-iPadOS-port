@@ -2,7 +2,7 @@
 
 Goal: run Pharaoh Gold (Pharaoh + Cleopatra, GOG release) natively on the Mac by static recompilation: translate the x86 code in `Pharaoh.exe` to C with pcrecomp, then compile it against our own Mac host code.
 
-State: feasibility passed. The translated game starts natively and reaches `WinMain`; no window yet, nothing is playable. Results, risks and the next phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
+State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded. Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
 
 ## Layout
 
@@ -17,10 +17,14 @@ State: feasibility passed. The translated game starts natively and reaches `WinM
 
 ## Build and test
 
-- `tools/lift.sh` does everything, from the game's files to a program that starts, in about a minute. `V=1 tools/host/run.sh` lists every Windows call the start makes.
+- `tools/build.sh` does everything, from the game's files to `work/port/pharaoh`, in about 80 seconds. After a change in `port/` only: `make -f port/Makefile -j10`. Play with `port/play.sh`; saves go to `work/port/user`.
+- `tools/drive.sh` plays the game from the command line, silent, behind other windows and with its own saves, and leaves a picture in `work/port/drive.png`. The verbs and the other test variables (`SHOTS`, `PEEK`, `RECORD`) are described at the top of `port/screen.m` and in `port/coreaudio.c`. Menus need a `move` onto an entry before the `click`. `tools/soundcmp.py` compares recorded sound with the game's files.
+- `TRACE=calls` lists the Windows calls, `HLE_FILETRACE=1` the files.
+- `port/patch_runtime.py` makes our changed copies of pcrecomp's runtime files in `work/port/gen`: change the runtime there.
+- `tools/lift.sh` is the first part of the build: it translates the game and starts it up to `WinMain` in a small test host. `V=1 tools/host/run.sh` lists every Windows call that start makes.
 - To set up `original/game`, unpack GOG's setup program (2.1.0.15) with innoextract and move its `app` folder there.
 - `tools/difftest_fast.py --pe original/game/Pharaoh.exe --gen work/lift/gen2 --cases 60 <0xADDRESS>...` compares translated functions with an emulated x86 CPU. Run it in 12 or so shards at once, with `python -u`: 600 functions take 40 seconds.
-- `tools/lift_dll.py original/game/mss32.dll mss32 21100000` translates a helper library; also `BINKW32.DLL binkw32 30000000` and `SMACKW32.DLL smackw32 31000000`. Compile with `port/lift_cc.sh work/lift/dll/<name> work/lift/dll/<name>/obj`.
+- `tools/lift_dll.py original/game/mss32.dll mss32 21100000` translates a helper library; also `MP3DEC.ASI mp3dec 22000000`, `BINKW32.DLL binkw32 30000000` and `SMACKW32.DLL smackw32 31000000`. Compile with `port/lift_cc.sh work/lift/dll/<name> work/lift/dll/<name>/obj`.
 - `tools/fn.sh <ADDRESS>` shows a translated function, `tools/asm.sh <ADDRESS>` its original instructions (8 uppercase hex digits).
 
 ## Working with the binary
