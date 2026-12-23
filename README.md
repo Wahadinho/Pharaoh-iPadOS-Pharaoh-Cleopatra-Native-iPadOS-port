@@ -66,7 +66,14 @@ If the installer stops, it says why, and goes on from there when you try again. 
 
 ## Thanks
 
-This port uses [pcrecomp](https://github.com/sp00nznet/pcrecomp) by sp00nznet and its contributors. I also used [Capstone](https://www.capstone-engine.org), [pefile](https://github.com/erocarrera/pefile), [Unicorn](https://www.unicorn-engine.org) and [Ghidra](https://ghidra-sre.org) to read the game's code and test the result. The way of testing comes from [Exhume](https://github.com/abedegno/exhume). The installer uses [innoextract](https://constexpr.org/innoextract/) to open GOG's setup file.
+- **[Caesar IV for the Mac](https://github.com/ostoich/caesar4-mac)**, my earlier port. This one is based on the work done there: the same way of translating the game, the same kind of installer, and parts of the code.
+- **[pcrecomp](https://github.com/sp00nznet/pcrecomp)** by sp00nznet and its contributors. It translates the game's code and does much of what Windows did for it.
+- **[Capstone](https://www.capstone-engine.org)** and **[pefile](https://github.com/erocarrera/pefile)**, which read the game's program.
+- **[Unicorn](https://www.unicorn-engine.org)** and **[Ghidra](https://ghidra-sre.org)**, for testing the translated code and understanding the original.
+- **[Exhume](https://github.com/abedegno/exhume)**, for its way of testing.
+- **[Julius](https://github.com/bvschaik/julius)** and **[Akhenaten](https://github.com/dalerank/Akhenaten)**, open-source versions of Caesar III and Pharaoh. They helped me check the game's speed.
+- **[innoextract](https://constexpr.org/innoextract/)**, which opens GOG's setup program, with **[Boost](https://www.boost.org)** and **[XZ Utils](https://tukaani.org/xz/)** inside it.
+- **[Pharaoh Heaven](https://pharaoh.heavengames.com)** and the players who share their cities there. Their big cities were the hardest tests.
 
 ## Legal
 

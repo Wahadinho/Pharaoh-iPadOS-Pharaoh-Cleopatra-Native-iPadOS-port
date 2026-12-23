@@ -41,9 +41,9 @@ On an M4 Max, with macOS 27, behind the other windows, with empty home folders:
 - A Mac without Apple's command line tools, another Mac than this one, and macOS before 26, which the installer asks for.
 - "Show Saved Games in Finder" and the message after a crash (its script compiles).
 
-## Before anyone else gets the installer
+## Releases
 
-It is signed only for this Mac. macOS blocks a downloaded copy until it is signed with the developer certificate and checked by Apple:
+The installer in the releases is signed with a "Developer ID Application" certificate and checked by Apple (notarized), so macOS doesn't block it. Without `SIGN`, `make.sh` signs it only for this Mac. Each new version needs all of this again:
 
 ```bash
 SIGN="Developer ID Application: <name> (<team>)" installer/make.sh
@@ -54,3 +54,5 @@ spctl -a -vv "work/installer/Pharaoh Installer.app"      # must say: source=Nota
 ```
 
 Commit first, then pack: the build number is the number of commits.
+
+**1.0.0, 23 December 2026.** The signed installer, unpacked from its zip and marked as a download, is accepted by macOS's own check (`spctl`). It then made the app from GOG's setup program in a test folder in 88 seconds. In that app a city loaded, a trade route opened at 2560x1600, and the game files were the same as the originals. Only the build number and Apple's approval were made again after this test, for the last commit. Not tried: opening it by hand after a real download, and any Mac other than this one.
