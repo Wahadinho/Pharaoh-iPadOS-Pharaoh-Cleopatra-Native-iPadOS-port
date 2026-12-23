@@ -6,14 +6,14 @@ G := work/port/gen
 BIN := work/port/pharaoh
 DLLS ?= mss32 mp3dec binkw32 smackw32
 CF := -arch arm64 -std=gnu11 -O2 -g -Wall -Wno-unused-function -Wno-pointer-sign -Wno-comment -fwrapv -fno-strict-aliasing -DRECOMP_MEM_BASE=0x100000000000ull -DEH32_STANDALONE $(shell cat port/lift.flags) -I$(G) -I$(PC)/recomp32 -I$(W) -Iport
-OURS := main.o screen.o gdi.o stubs.o coreaudio.o
+OURS := main.o screen.o menus.o gdi.o stubs.o coreaudio.o
 THEIRS := hle_path.o winmm.o ole32.o advapi32.o pe_loader.o dsound.o
 PATCHED := guest_mem.o host_lite.o module.o kernel32_crt.o kernel32.o kernel32_ext.o user32.o ddraw.o
 OBJ := $(addprefix $(O)/,$(OURS) $(THEIRS) $(PATCHED) eh_mac.o tables.o)
 GAME = $(wildcard work/lift/obj2/recomp_0*.o) $(foreach d,$(DLLS),$(wildcard work/lift/dll/$(d)/obj/*.o))
 $(BIN): $(OBJ) $(GAME)
 	echo $(OBJ) $(GAME) | tr ' ' '\n' > $(O)/link.txt
-	xcrun clang -arch arm64 -Wl,-no_compact_unwind -Wl,-stack_size,0x10000000 -o $@ -filelist $(O)/link.txt -framework AppKit -framework QuartzCore -framework CoreText -framework CoreGraphics -framework IOSurface -framework AudioToolbox
+	xcrun clang -arch arm64 -Wl,-no_compact_unwind -Wl,-stack_size,0x10000000 -o $@ -filelist $(O)/link.txt -framework AppKit -framework Carbon -framework QuartzCore -framework CoreText -framework CoreGraphics -framework IOSurface -framework AudioToolbox
 $(O)/%.o: port/%.c port/port.h | $(G)/stamp
 	xcrun clang $(CF) -c $< -o $@
 $(O)/%.o: port/%.m port/port.h port/keys.inc | $(G)/stamp

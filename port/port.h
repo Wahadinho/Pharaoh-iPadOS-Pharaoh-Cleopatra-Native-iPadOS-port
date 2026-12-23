@@ -28,3 +28,24 @@ extern int port_new_player;                          // no settings saved yet
 void port_screen_pump(void);                            // the message queue is empty: Mac events in, a changed picture out
 int  port_screen_png(const char *path);                 // the game's picture now; 1 if written
 void port_screen_quit(void);                            // ask the game to close
+#ifdef __OBJC__
+@class NSUserDefaults, NSEvent, NSMenu, NSWindow;
+NSUserDefaults *port_prefs(void);                       // the Mac settings; tests have their own
+// menus.m: the Game menu, the sizes and the shortcuts
+void port_menus_start(NSMenu *bar, NSMenu *app, NSMenu *view);
+int  port_menus_key(NSEvent *e, int mine);              // a key event, mine: for the game's window; 1 if it was taken
+void port_menus_run(void);                              // what the player asked for, at the end of the pump
+int  port_menus_script(const char *word, const char *arg);
+NSWindow *port_shortcuts_window(void);                  // while it is open
+#endif
+void port_shortcuts_show(void);
+uint32_t port_key_code(int mac_code);                   // the Windows code of a key
+// screen.m, for menus.m
+int  port_running(void);                                // the game has shown a picture
+void port_key(int down, uint32_t vk);
+void port_note(const char *text);                       // a line over the picture, for a moment
+void port_switch_full(void);
+void port_front(void);
+long port_panel_level(void);
+void port_sizes(int *screen_w, int *screen_h, int *w, int *h);       // the screen's own size and the one in use
+void port_choose_size(int w, int h);                    // 0, 0: the screen's own

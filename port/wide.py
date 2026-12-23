@@ -8,7 +8,7 @@ Run again, it starts from the unchanged files, which it keeps as *.orig.
 import os, re, sys
 D = sys.argv[1]; MARK = '/* changed by port/wide.py */\n'
 W, H, DX = '(uint32_t)port_w', '(uint32_t)port_h', '(uint32_t)(port_w - 1024)'
-HEAD = MARK + r'''__attribute__((weak)) int port_w = 1024, port_h = 768, port_large = 0, port_ox = 0, port_oy = 0, port_inside = 0, port_seen = 0, port_show = 0;      /* port/screen.m has the real ones */
+HEAD = MARK + r'''__attribute__((weak)) int port_w = 1024, port_h = 768, port_large = 0, port_ox = 0, port_oy = 0, port_inside = 0, port_seen = 0, port_show = 0, port_film = 0, port_full = 1, port_turn = 0;      /* port/screen.m has the real ones */
 __attribute__((weak)) uint32_t port_scratch = 0, port_arrow[2] = { 0, 0 };
 #define PORT_COLS ((port_w - 184 + 59) / 60)
 #define PORT_ROWS ((port_h > 768 ? port_h - 30 + 14 : port_h - 30) / 15 + 1)
@@ -55,8 +55,13 @@ S = []                                                  # address, old text, new
 def sub(new, old, *at): S.extend((a, old, new) for a in at)
 sub(W, '0x400u', 0x4CFA09, 0x4CFD9D, 0x4DDEE7, 0x4DDF3D, 0x51E96D, 0x51E995, 0x51E9B4, 0x51E9C7, 0x51EA62, 0x51EBAB, 0x51F4A7, 0x51FE10, 0x51FF39, 0x536683)
 sub(H, '0x300u', 0x4CFA0E, 0x4CFDA7, 0x4F8896)
-sub('port_large ? 3 : MEM32(0xE38E68)', 'MEM32(0xE38E68)', 0x4148FB)         # a new player's size; the settings file comes after it
+sub('port_large ? (uint32_t)port_large : MEM32(0xE38E68)', 'MEM32(0xE38E68)', 0x4148FB)         # a new player's size, before the settings file is read
 S.append((0x4148FB, 'eax = ', 'MEM32(0xE38E68) = eax = '))
+S.append((0x414924, 'MEM8(0xE39089)', 'if (port_large) MEM32(0xE38E68) = port_large, MEM32(0xE38EE4) = 3; MEM8(0xE39089)'))         # and after the settings file: the Mac's setting decides. E38EE4 is the largest size known to be visible; the game asks about a larger one
+# a film on the whole screen: the game goes to 640x480 for it and then back
+S += [(0x4136C1, 'eax = ', 'port_film = 1; eax = '), (0x413872, 'PUSH32(esp, 1)', 'port_film = 0; PUSH32(esp, 1)')]
+# F6, and "Windowed screen" in Display settings, change between the Mac's full screen and a window
+S.append((0x41614C, 'edx = ', 'if (port_large) { port_turn = 1; goto L_0041635D; } edx = ')); sub('(port_large ? (uint32_t)port_full : MEM32(0xE38E5C))', 'MEM32(0xE38E5C)', 0x531303)
 # the map: rows and columns with the side panel hidden (4DDEC0) and shown (4DDF20), and where the panel begins
 sub('PORT_ROWS', '0x32u', 0x4DDEF2, 0x4DDF48); sub('PORT_COLS + 2', '0x10u', 0x4DDEF4); sub('PORT_COLS', '0xEu', 0x4DDF4A)
 sub('port_w - 186', '0x346u', 0x51E974); sub('port_w - 66', '0x3BEu', 0x51E97E)

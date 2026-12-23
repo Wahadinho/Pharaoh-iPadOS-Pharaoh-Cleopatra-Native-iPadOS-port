@@ -2,7 +2,7 @@
 
 Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for Macs with Apple silicon, made from **your own copy of the game**. This repository contains none of the game's files.
 
-**It isn't ready for players yet.** The game runs in full screen or in a window, with sound, films and trackpad controls, but only the first mission has been tested. State and results: [docs/first-mission-results.md](docs/first-mission-results.md).
+**It isn't ready for players yet.** The game runs in full screen or in a window, with sound, films, trackpad controls, a choice of screen sizes and shortcuts you can change, but only the first mission has been tested. State and results: [docs/first-mission-results.md](docs/first-mission-results.md).
 
 ## Make the app
 

@@ -1,0 +1,45 @@
+# Shortcuts, screen sizes and windowed mode: results
+
+Tested 23 December 2026 on a Mac with a screen of 1728x1117 points (3456x2234 pixels).
+
+## What the player gets
+
+- **The game starts in full screen at the screen's own size**, whatever size its old settings file holds. One pixel of the game is one point, so exactly 2x2 pixels of this Mac's screen.
+- **View > Screen Size** lists sizes for this screen, from 640x480 up. A smaller size makes everything larger. The change is immediate, also in a city, and is kept.
+- **Windowed mode**: View > Play in a Window, Ctrl-Cmd-F, F6, or "Windowed screen" in the game's Display settings. The choice is kept.
+- **The Game menu** has the game's own commands with their keys: overlays, overseers, map, building, and orders for companies and ships. What can't be used at the moment is grey.
+- **Shortcuts** (Cmd-comma): all the keys in one window. Click a key to change it, the cross removes it, Reset puts one back and Restore Defaults all of them. A key that is already taken moves to the new action, and the window says so.
+- **In full screen** the Mac's menus appear while Command is held for a moment, or when the pointer is pushed up against the top of the screen.
+
+The defaults are the original game's keys. The port adds Cmd-S (quick save), Shift-Cmd-S (save), Cmd-O (load), Cmd-Z (undo) and no key for quick load. The quick save is a file of its own, `quicksave.sav`. F7, F8 and F9 choose 640x480, 800x600 and the screen's size, as in the original.
+
+## How it works
+
+`port/menus.m` has the table of actions, the menus and the Shortcuts window. Most actions send the game the key it always knew. `port/wide.py` lets the Mac's settings decide the size at start and sends the game's F6 to the Mac's window. `port/screen.m` changes the size through the game's own F7 to F9.
+
+## Checked
+
+| Check | Result |
+|---|---|
+| Start with an old settings file of 640x480 | 1728x1117 |
+| Six sizes one after the other in the 142k city; 20 changes in 24 seconds | right pictures, no fault, memory steady at 194 MB |
+| Sizes changed on the title page and the world map | good |
+| Chosen size and windowed mode at the next start | kept |
+| Changed key, key with Control, key taken from another action, one key reset, Restore Defaults | works |
+| Overlays, pause, overseers, map bookmarks, company orders, quick save and load, undo | works |
+| Typing a name that contains shortcut letters | goes into the name |
+| City speed at 90% (the game's table: 45.5 steps a second) | 43.0 to 43.8, also after changing sizes |
+
+The 28 changed functions at 1024x768 against the original code on an emulated CPU, 60 cases each: all the same.
+
+## Found and fixed
+
+- With an old settings file the game stopped at start to ask whether the new size can be seen.
+- "Windowed screen" in the game's Display settings did nothing.
+- Undo stayed available after an undo.
+
+## Not checked
+
+- With a player's own hands: the menu bar in full screen, choosing from the menus, and pressing a new key in the Shortcuts window. The tests make the same calls without a mouse.
+- Orders for warships and transport ships.
+- More than one screen, and keyboards with other layouts.

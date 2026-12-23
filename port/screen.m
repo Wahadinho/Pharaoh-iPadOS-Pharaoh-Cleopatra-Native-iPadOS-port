@@ -5,7 +5,8 @@
 //   (INPUT=@file reads them from a file that may grow while the game runs: tools/drive.sh)
 //   move x y | click x y | rclick x y | down x y | up x y | key code [shift] [control] | type text | shot file.png | window file.png (the Mac window as it looks) | quit
 //   slide dx dy [n]: two fingers, points a step, n steps (30) at 60 a second | twist degrees | camera: logs where the maps and lists are
-//   full 1 | full 0: full screen or not | size w h: the window, in points | press x y, presskey code: a click on that point of the picture and a Mac key code, as events from AppKit, like a player's
+//   screen w h: a screen size, as from the menu (0 0: the screen's own) | menu, sizes: log the menus | pick id: a menu's action | setkey id code mods, reset id, resetall: the shortcuts | keys file.png: a picture of their window (menus.m)
+//   full 1 | full 0: full screen or not | size w h: the window, in points | press x y, presskey code [mods]: a click on that point of the picture and a Mac key code (1 Shift, 2 Control, 4 Option, 8 Command), as events from AppKit, like a player's
 // PEEK=6059E4,E38DCC logs those game variables (hexadecimal addresses) with every picture saved.
 // POKE=E38E6C=70,... sets game variables (address in hexadecimal, value in decimal) at the script's "poke". SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
 #import <AppKit/AppKit.h>
@@ -31,35 +32,60 @@
 - (NSRect)constrainFrameRect:(NSRect)r toScreen:(NSScreen *)s { return self.styleMask & NSWindowStyleMaskTitled ? [super constrainFrameRect:r toScreen:s] : r; }      // full screen reaches under the menu bar and beside the camera
 @end
 @interface GameDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate> @end
-static void full_screen(int on); static void full_front(void);
+static void full_screen(int on); static void full_front(void); static void new_screen(void);
 static NSWindow *win; static GameView *view; static CALayer *pic, *back; static GameDelegate *delegate; static int closing, full, pw, ph;      // pw, ph: the picture's size
 static int cx, cy, cw, ch;                       // the part of the picture that is shown: all of it, or the painting or film in its middle
 @implementation GameDelegate
 - (BOOL)windowShouldClose:(id)s { closing = 1; return NO; }
 - (BOOL)windowShouldZoom:(NSWindow *)w toFrame:(NSRect)r { full_screen(1); return NO; }
-- (void)switchFullScreen:(id)s { full_screen(!full); [NSUserDefaults.standardUserDefaults setBool:!full forKey:@"Windowed"]; }
+- (void)switchFullScreen:(id)s { port_switch_full(); }
 - (void)showSaves:(id)s {      // before the first save there is only the folder they will go to
     NSString *u = @(port_user_folder), *g = [u stringByAppendingPathComponent:@"game/Save"]; [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:[NSFileManager.defaultManager fileExistsAtPath:g] ? g : u]];
 }
-- (BOOL)validateMenuItem:(NSMenuItem *)i { if (i.action == @selector(switchFullScreen:)) i.title = full ? @"Exit Full Screen" : @"Enter Full Screen"; return YES; }
+- (BOOL)validateMenuItem:(NSMenuItem *)i { if (i.action == @selector(switchFullScreen:)) i.title = full ? @"Play in a Window" : @"Play Full Screen"; return YES; }
 - (void)applicationDidBecomeActive:(NSNotification *)n { full_front(); }
 - (void)applicationDidResignActive:(NSNotification *)n { full_front(); }
-- (void)applicationDidChangeScreenParameters:(NSNotification *)n { if (full) [win setFrame:(win.screen ?: NSScreen.mainScreen).frame display:YES]; }
+- (void)applicationDidChangeScreenParameters:(NSNotification *)n { if (full) [win setFrame:(win.screen ?: NSScreen.mainScreen).frame display:YES]; new_screen(); }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a { closing = 1; return NSTerminateCancel; }
 @end
 void port_screen_quit(void) { closing = 1; }
-// The game's largest size, 1024x768 in 1999, is the Mac's whole screen, so that in full screen a pixel of the game is a point (port/wide.py). SCREEN=1024x768 asks for another.
-// At most 2560x1600: beyond it the picture is enlarged.
-int port_w = 1024, port_h = 768, port_large = 1;
-static void largest(void) {
-    NSSize s = NSScreen.mainScreen.frame.size; double w = s.width, h = s.height; const char *e = getenv("SCREEN"); if (e) sscanf(e, "%lfx%lf", &w, &h);
-    double f = fmin(1, fmin(2560 / w, 1600 / h)); w = floor(w * f / 2) * 2, h = floor(h * f); if (w >= 1024 && h >= 768) port_w = (int)w, port_h = (int)h;
+static uint32_t frames; static int tests(void) { return getenv("INPUT") || getenv("SHOTS"); }
+extern int port_ox, port_oy, port_show; int port_turn, port_full, port_film;             // the game asks for a window or back; it is told which it is; a film on the whole screen, for which the game goes to 640x480 and back
+// The game's largest size, 1024x768 in 1999, is any size (port/wide.py): the player's choice, or else the Mac's whole screen, so that in full screen a pixel of the game is a point.
+// SCREEN=1024x768 gives a test another screen. At most 2560x1600: beyond it the picture is enlarged. The game keeps a size in its own settings too, but the Mac's setting decides.
+int port_w = 1024, port_h = 768, port_large = 3; static int own_w = 1024, own_h = 768, want_w, want_h;     // port_large: which of its three sizes the game starts with; own: the screen's
+NSUserDefaults *port_prefs(void) {              // a test starts with empty ones, unless PREFS names some to keep
+    static NSUserDefaults *p; if (p) return p; const char *n = getenv("PREFS"); if (!n && !tests()) return p = NSUserDefaults.standardUserDefaults;
+    NSString *s = n ? @(n) : @"pharaoh-tests"; p = [[NSUserDefaults alloc] initWithSuiteName:s]; if (!n) [p removePersistentDomainForName:s]; return p;
+}
+static void own_size(void) {
+    NSSize s = (win.screen ?: NSScreen.mainScreen).frame.size; double w = s.width, h = s.height; const char *e = getenv("SCREEN"); if (e) sscanf(e, "%lfx%lf", &w, &h);
+    double f = fmin(1, fmin(2560 / w, 1600 / h)); w = floor(w * f / 2) * 2, h = floor(h * f); own_w = own_h = 0; if (w >= 1024 && h >= 768) own_w = (int)w, own_h = (int)h; else own_w = 1024, own_h = 768;
+}
+static void start_size(void) {
+    own_size(); port_w = own_w, port_h = own_h; int w = 0, h = 0; const char *c = [port_prefs() stringForKey:@"Size"].UTF8String; if (!c || sscanf(c, "%dx%d", &w, &h) != 2) return;
+    if (w == 640) port_large = 1; else if (w == 800) port_large = 2; else if (w >= 1024 && h >= 768 && w <= 2560 && h <= 1600) port_w = w & ~1, port_h = h;
+}
+void port_sizes(int *sw, int *sh, int *w, int *h) { int s = G32(0xE38E68); *sw = own_w, *sh = own_h, *w = s == 1 ? 640 : s == 2 ? 800 : port_w, *h = s == 1 ? 480 : s == 2 ? 600 : port_h; }
+void port_choose_size(int w, int h) { own_size(); want_w = w ? w : own_w, want_h = h ? h : own_h; }
+static void new_screen(void) { if (![port_prefs() stringForKey:@"Size"] && G32(0xE38E68) == 3) { int w = own_w, h = own_h; own_size(); if (w != own_w || h != own_h) port_choose_size(0, 0); } }
+int port_running(void) { return frames > 0 && !port_film; }
+// A size takes effect at once, by the game's own keys for it, F7 to F9: they make the game's buffers and pictures anew. The game refuses them on a few pages; then it waits.
+static void sizes(void) {
+    static int was, ww, wh; if (!port_running()) return; int page = G8(0xE38DDA), s = want_w == 640 ? 1 : want_w == 800 ? 2 : 3; G32(0xE38EE4) = 3;      // the game asks whether a size it hasn't had before can be seen; every one can
+    if (want_w && page != 0xF && page != 0x48 && page != 0xE && (s > 1 || page != 0x15)) {
+        if (s == 3) port_w = want_w, port_h = want_h; want_w = 0, was = -1; port_show = port_ox = port_oy = 0; uint32_t a[] = { hle_first_hwnd(), 0x100, 0x75u + (uint32_t)s, 1 }; hle_call_guest(0x414CD0, 4, a); port_log("size %d: %d x %d", G32(0xE38E68), G32(0xE38DB0), G32(0xE38DAC));
+    }
+    s = G32(0xE38E68); if (was && (s != was || port_w != ww || port_h != wh)) {       // chosen here or in the game's own Display settings
+        int a, b, w, h; port_sizes(&a, &b, &w, &h); if (w == a && h == b) [port_prefs() removeObjectForKey:@"Size"]; else [port_prefs() setObject:[NSString stringWithFormat:@"%dx%d", w, h] forKey:@"Size"]; char t[60]; snprintf(t, sizeof t, "%d × %d", w, h); port_note(t);
+    }
+    was = s, ww = port_w, wh = port_h;
 }
 void port_screen_start(void) { @autoreleasepool {
     [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; delegate = [GameDelegate new]; NSApp.delegate = delegate;
     NSMenu *bar = [NSMenu new], *m = [NSMenu new], *v = [[NSMenu alloc] initWithTitle:@"View"]; [m addItemWithTitle:@"Show Saved Games in Finder" action:@selector(showSaves:) keyEquivalent:@""]; [m addItem:NSMenuItem.separatorItem]; [m addItemWithTitle:@"Hide Pharaoh" action:@selector(hide:) keyEquivalent:@"h"]; [m addItemWithTitle:@"Quit Pharaoh" action:@selector(terminate:) keyEquivalent:@"q"]; [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = m;
-    [v addItemWithTitle:@"Enter Full Screen" action:@selector(switchFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand; [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = v;
-    NSApp.mainMenu = bar; [NSApp finishLaunching]; largest(); port_log("largest size %d x %d", port_w, port_h);
+    [v addItemWithTitle:@"Play in a Window" action:@selector(switchFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand; [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = v;
+    port_menus_start(bar, m, v); NSApp.mainMenu = bar; [NSApp finishLaunching]; start_size(); port_log("screen %d x %d, starting with size %d, largest %d x %d", own_w, own_h, port_large, port_w, port_h);
 } }
 // DirectDraw asks for the display's size, to offer it as a mode: the screen in points. No screen has a mode the game does not know.
 int hle_screen_desktop(int *w, int *h) { NSSize s = NSScreen.mainScreen.frame.size; *w = (int)s.width, *h = (int)s.height; return 1; }
@@ -99,10 +125,23 @@ static void backdrop(const uint32_t *px, size_t pitch) {
     CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c = CGBitmapContextCreate(o, N, M, 8, N * 4, cs, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
     CGImageRef m = CGBitmapContextCreateImage(c); back.contents = (__bridge id)m; CGImageRelease(m); CGContextRelease(c); CGColorSpaceRelease(cs);
 }
-static int tests(void) { return getenv("INPUT") || getenv("SHOTS"); }
 // Full screen is a window without a frame over the whole screen: the system's own leaves the strip beside the camera black.
+// The menu bar comes when the pointer, having rested at the upper edge, is pushed further up: the game's own menus are there and the edge scrolls the map, so the edge alone must not do it.
+// Holding Command for a moment shows it too, for some seconds.
+static int menu_bar; static double command_at, menu_until;
 static void full_front(void) {                 // another program's windows must be able to come before it
-    int on = full && NSApp.active; win.level = on ? NSMainMenuWindowLevel + 1 : NSNormalWindowLevel; NSApp.presentationOptions = on ? NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar : NSApplicationPresentationDefault;
+    int on = full && NSApp.active; win.level = !on ? NSNormalWindowLevel : menu_bar ? NSMainMenuWindowLevel - 1 : NSMainMenuWindowLevel + 1; NSApp.presentationOptions = !on ? NSApplicationPresentationDefault : NSApplicationPresentationHideDock | (menu_bar ? 0 : NSApplicationPresentationHideMenuBar);
+    NSWindow *k = port_shortcuts_window(); if (k) k.level = win.level + 1;
+}
+long port_panel_level(void) { return win.level + 1; }
+void port_front(void) { [win makeKeyAndOrderFront:nil]; }
+static void push(NSEvent *e) {
+    static double since, pushed; if (!full) { menu_bar = 0; return; } double below = NSMaxY(win.frame) - NSEvent.mouseLocation.y; int was = menu_bar;
+    if (below > 2) since = pushed = 0; else if (!since) since = e.timestamp; else if (e.timestamp - since > 0.3) pushed -= e.deltaY < 0 ? e.deltaY : 0;
+    if (pushed > 60) menu_bar = 1; else if (below > 70 && port_seconds() > menu_until) menu_bar = 0; if (was != menu_bar) full_front();
+}
+static void command_held(void) {
+    double now = port_seconds(); if (!menu_bar && full && command_at && now - command_at > 0.6) menu_bar = 1, menu_until = now + 4, command_at = 0, full_front();
 }
 static void window_size(void) {
     NSScreen *s = win.screen ?: NSScreen.mainScreen; if (full) { win.contentResizeIncrements = NSMakeSize(1, 1); [win setFrame:s.frame display:YES]; return; }
@@ -111,8 +150,14 @@ static void window_size(void) {
 }
 #define FRAMED (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)
 static void full_screen(int on) {
-    if (!win || on == full) return; full = on; win.styleMask = on ? NSWindowStyleMaskBorderless : FRAMED; win.title = @"Pharaoh"; window_size(); full_front(); [win makeFirstResponder:view]; if (NSApp.active) [win makeKeyAndOrderFront:nil];
+    if (!win || on == full) return; full = port_full = on; win.styleMask = on ? NSWindowStyleMaskBorderless : FRAMED; win.title = @"Pharaoh"; window_size(); full_front(); [win makeFirstResponder:view]; if (NSApp.active) [win makeKeyAndOrderFront:nil];
     port_log("full screen %d, view %.0f x %.0f points", on, view.bounds.size.width, view.bounds.size.height);
+}
+void port_switch_full(void) { full_screen(!full); [port_prefs() setBool:!full forKey:@"Windowed"]; }
+void port_note(const char *text) {              // a line at the bottom of the picture, for a moment
+    port_log("note: %s", text); if (!win) return; static CATextLayer *t; if (!t) { t = [CATextLayer new]; t.alignmentMode = kCAAlignmentCenter; t.font = (__bridge CFTypeRef)[NSFont systemFontOfSize:18 weight:NSFontWeightMedium]; t.fontSize = 18; t.foregroundColor = NSColor.whiteColor.CGColor; t.backgroundColor = [NSColor colorWithWhite:0 alpha:0.7].CGColor; t.cornerRadius = 8; [view.layer addSublayer:t]; }
+    NSString *s = @(text) ?: @""; NSSize z = [s sizeWithAttributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:18 weight:NSFontWeightMedium] }], v = view.bounds.size; CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"opacity"]; a.fromValue = @1; a.toValue = @0; a.beginTime = CACurrentMediaTime() + 1.2 + 0.03 * s.length; a.duration = 0.4; a.fillMode = kCAFillModeBoth;
+    [CATransaction begin]; [CATransaction setDisableActions:YES]; t.contentsScale = win.backingScaleFactor; t.string = s; t.frame = CGRectMake(round((v.width - z.width) / 2 - 16), round(v.height - 90), ceil(z.width) + 32, 26); t.opacity = 0; [t addAnimation:a forKey:@"note"]; [CATransaction commit];
 }
 static void open_window(int w, int h) {
     int fresh = !win; pw = w, ph = h;
@@ -121,8 +166,8 @@ static void open_window(int w, int h) {
         win.animationBehavior = NSWindowAnimationBehaviorNone; win.delegate = delegate; win.title = @"Pharaoh"; win.releasedWhenClosed = NO; win.acceptsMouseMovedEvents = YES; win.backgroundColor = NSColor.blackColor; win.collectionBehavior = NSWindowCollectionBehaviorFullScreenNone;
         view = [[GameView alloc] initWithFrame:NSMakeRect(0, 0, w, h)]; view.wantsLayer = YES; view.layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack); back = [CALayer new]; back.contentsGravity = kCAGravityResizeAspectFill; back.masksToBounds = YES; [view.layer addSublayer:back]; pic = [CALayer new]; pic.opaque = YES; [view.layer addSublayer:pic]; win.contentView = view; [win makeFirstResponder:view];
     }
-    window_size();
-    if (fresh) { if (getenv("BEHIND")) [win orderBack:nil]; else if (tests()) [win orderFrontRegardless]; else { [win makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; full_screen(![NSUserDefaults.standardUserDefaults boolForKey:@"Windowed"]); } }
+    static int lw, lh; if (full || (!port_film && (w != lw || h != lh))) window_size(); if (!port_film) lw = w, lh = h;       // a window stays as the player left it, during a film too
+    if (fresh) { if (getenv("BEHIND")) [win orderBack:nil]; else if (tests()) [win orderFrontRegardless]; else { [win makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; } if (!tests() || getenv("PREFS")) full_screen(![port_prefs() boolForKey:@"Windowed"]); }
     port_log("picture %d x %d, window %.0f x %.0f points, number %ld", w, h, view.bounds.size.width, view.bounds.size.height, (long)win.windowNumber);
 }
 static void convert(const uint8_t *s, int pitch, int bpp, const uint32_t *pal, uint8_t *d, size_t dp, int w, int h) {     // to BGRA
@@ -139,7 +184,7 @@ static void convert(const uint8_t *s, int pitch, int bpp, const uint32_t *pal, u
         else if (bpp == 8 && pal) for (; x < w; x++) { uint32_t c = pal[s[x]]; o[x] = 0xFF000000u | (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255); }
     }
 }
-static unsigned shown = ~0u; static double shown_at, first_at, gap, sliding; static uint32_t frames;
+static unsigned shown = ~0u; static double shown_at, first_at, gap, sliding;
 static void present(void) {
     const uint8_t *px; const uint32_t *pal; int w, h, pitch, bpp; unsigned seq; if (!pthread_main_np() || !hle_dd_frame(&px, &w, &h, &pitch, &bpp, &pal, &seq) || seq == shown) return;
     double now = port_seconds(); if (now - shown_at < (now < sliding ? 1.0 / 125 : 1.0 / 61)) return;       // at most 60 a second; the pump shows what was left out
@@ -179,6 +224,7 @@ static int where(NSEvent *e, int *x, int *y) {           // a point of the pictu
     int in = X >= 0 && Y >= 0 && X < cw && Y < ch; *x = cx + (int)fmin(fmax(X, 0), cw - 1), *y = cy + (int)fmin(fmax(Y, 0), ch - 1); return in;       // in full screen the edges scroll the map, so a pointer beside the picture counts as on its edge
 }
 static void key(int down, uint32_t vk) { if (vk) hle_input_key(down, vk, SC[vk]); }
+void port_key(int down, uint32_t vk) { key(down, vk); }
 static void modifiers(NSEventModifierFlags now) {
     static NSEventModifierFlags was; static const struct { NSEventModifierFlags m; uint8_t vk; } M[] = { { NSEventModifierFlagShift, 0x10 }, { NSEventModifierFlagControl, 0x11 }, { NSEventModifierFlagOption, 0x12 } };
     static const uint8_t scan[] = { 42, 29, 56 }; for (int i = 0; i < 3; i++) if ((was ^ now) & M[i].m) hle_input_key((now & M[i].m) != 0, M[i].vk, scan[i]); was = now;
@@ -229,7 +275,9 @@ static void scripted(const char *s) {
     port_log("input at %.1f s: %s %s (%u pictures shown)", now, w, arg, frames);
     if (!strcmp(w, "shot")) port_screen_png(arg); else if (!strcmp(w, "quit")) closing = 1;
     else if (!strcmp(w, "poke")) { for (const char *c = getenv("POKE"); c && *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (*e != '=') break; *(int32_t *)(RECOMP_MEM_BASE + v) = (int32_t)strtol(e + 1, &e, 10); c = e; } }
+    else if (port_menus_script(w, arg)) ;
     else if (!strcmp(w, "full")) full_screen(atoi(arg));
+    else if (!strcmp(w, "screen")) { int W = 0, H = 0; sscanf(arg, "%d %d", &W, &H); port_choose_size(W, H); }
     else if (!strcmp(w, "slide")) { sscanf(arg, "%lf %lf %d", &slide_dx, &slide_dy, &slide_n) == 3 ? 0 : (slide_n = 30); slide_n *= 2; }
     else if (!strcmp(w, "twist")) twist(1, atof(arg));
     else if (!strcmp(w, "camera")) port_log("camera: column %d + %d, row %d + %d, list %d, world %d %d, turned %d, seen %d, longest gap %.0f ms", G32(0xBCA2BC), port_ox, G32(0xBCA2C0), port_oy, list_page, G32(0x775910), G32(0x77590C), G32(0xE94E04), seen, gap * 1000), gap = 0;
@@ -244,7 +292,7 @@ static void scripted(const char *s) {
     else if (!strcmp(w, "size")) { int W = 0, H = 0; if (sscanf(arg, "%d %d", &W, &H) == 2 && win) [win setContentSize:NSMakeSize(W, H)]; }
     else if (!strcmp(w, "press")) { double X = 0, Y = 0; sscanf(arg, "%lf %lf", &X, &Y); CGRect r = place(); NSPoint q = [view convertPoint:NSMakePoint(r.origin.x + (X - cx + 0.5) * r.size.width / cw, r.origin.y + (Y - cy + 0.5) * r.size.height / ch) toView:nil]; real = now + 1;
         static const NSEventType T[] = { NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp }; for (int i = 0; i < 3; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent mouseEventWithType:T[i] location:q modifierFlags:0 timestamp:0 windowNumber:win.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0] atStart:NO]; }); }
-    else if (!strcmp(w, "presskey")) { real = now + 1; unsigned short c = (unsigned short)atoi(arg); for (int i = 0; i < 2; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:c] atStart:NO]; }); }
+    else if (!strcmp(w, "presskey")) { real = now + 1; int C = 0, M = 0; sscanf(arg, "%d %d", &C, &M); unsigned short c = (unsigned short)C; NSEventModifierFlags f = (M & 1 ? NSEventModifierFlagShift : 0) | (M & 2 ? NSEventModifierFlagControl : 0) | (M & 4 ? NSEventModifierFlagOption : 0) | (M & 8 ? NSEventModifierFlagCommand : 0); for (int i = 0; i < 2; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:f timestamp:0 windowNumber:win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:c] atStart:NO]; }); }
     else if (!strcmp(w, "key")) { x = atoi(arg); key(1, (uint32_t)x); up = -x, up_at = now + 0.1; }
     else if (!strcmp(w, "type")) { snprintf(typed, sizeof typed, "%s", arg); type_at = 0; }        // a letter at a time, below
     else { sscanf(arg, "%d %d", &x, &y); hle_input_mouse(0x200, x, y); int r = w[0] == 'r'; const char *v = w + r; if (!strcmp(v, "click") || !strcmp(v, "down")) hle_input_mouse(r ? 0x204 : 0x201, x, y); if (!strcmp(v, "click")) up = r ? 0x205 : 0x202, up_at = now + 0.1; else if (!strcmp(v, "up")) hle_input_mouse(r ? 0x205 : 0x202, x, y); }
@@ -271,8 +319,9 @@ static void rest(double left) {
 // and GOG's Pharaoh.ini gives the size as RAM=-1. Whoever has a settings file keeps what is in it.
 int port_new_player;                                  // port/main.m
 static void size_name(void) {                  // the third size's name in Display settings, once the game has read its texts
-    static int done; static const char was[] = "1024 x 768 resolution", now[] = "Fill the whole screen"; uint32_t t = (uint32_t)G32(0xE36C70); if (done || port_w == 1024 || !frames || !t) return;
-    done = 1; char *p = (char *)RECOMP_MEM_BASE + t + 30712; int ok = !memcmp(p, was, sizeof was - 1); if (ok) memcpy(p, now, sizeof now - 1); port_log("size name %s", ok ? "changed" : "NOT FOUND");      // same length; other languages keep theirs
+    static int state, w, h; static const char was[] = "1024 x 768 resolution"; uint32_t t = (uint32_t)G32(0xE36C70); if (state < 0 || !frames || !t || (w == port_w && h == port_h)) return;
+    char *p = (char *)RECOMP_MEM_BASE + t + 30712, n[sizeof was] = ""; if (!state) { state = memcmp(p, was, sizeof was - 1) ? -1 : 1; port_log("size name %s", state > 0 ? "found" : "NOT FOUND"); if (state < 0) return; }      // other languages keep theirs
+    w = port_w, h = port_h; if (w == 1024 && h == 768) strcpy(n, was); else if (w == own_w && h == own_h) strcpy(n, "Fill the whole screen"); else snprintf(n, sizeof n, "%d x %d pixels", w, h); memcpy(p, n, sizeof was - 1);
 }
 static void first_settings(void) {
     size_name(); if (port_new_player && G32(0xE38E6C)) port_new_player = 0, G32(0xE38E6C) = 90, G32(0xE38E70) = 70; }
@@ -285,31 +334,33 @@ void port_screen_pump(void) {
         if (script && script[0] == '@') { if (!f) f = fopen(port_path(script + 1), "r"); if (f) { clearerr(f); have += fread(live + have, 1, sizeof live - 1 - have, f); } script = live; }
     again:
         if (script) scripted(script);
-        if (!port_scratch) { void *p = hle_alloc((uint32_t)(port_w + 128) * (uint32_t)(port_h + 192) * 2); if (p) port_scratch = hle_va(p); }
+        if (!port_scratch) { void *p = hle_alloc((2560 + 128) * (1600 + 192) * 2); if (p) port_scratch = hle_va(p); }
         for (NSEvent *e; (e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil inMode:NSDefaultRunLoopMode dequeue:YES]); ) {
             NSEventType ty = e.type; int x, y, own = e.type == NSEventTypeAppKitDefined || e.type == NSEventTypeSystemDefined; if (script && !own && port_seconds() - first_at > real) continue;
             int mine = win && (e.window == win || (!e.window && ty == NSEventTypeMouseMoved)), in = !own && mine && where(e, &x, &y);
+            if (mine && ty == NSEventTypeMouseMoved) push(e);
             switch (ty) {
             case NSEventTypeMouseMoved: case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged: if (mine && (in || ty != NSEventTypeMouseMoved || full)) hle_input_mouse(0x200, x, y); break;
             case NSEventTypeLeftMouseDown: if (in || (mine && full)) hle_input_mouse(0x201, x, y); break;
             case NSEventTypeLeftMouseUp: if (mine) hle_input_mouse(0x202, x, y); break;
             case NSEventTypeRightMouseDown: if (in || (mine && full)) hle_input_mouse(0x204, x, y); break;
             case NSEventTypeRightMouseUp: if (mine) hle_input_mouse(0x205, x, y); break;
-            case NSEventTypeKeyDown: case NSEventTypeKeyUp: if (e.modifierFlags & NSEventModifierFlagCommand) break; key(ty == NSEventTypeKeyDown, e.keyCode < 128 ? VK[e.keyCode] : 0); continue;       // not to AppKit: it would beep
+            case NSEventTypeKeyDown: case NSEventTypeKeyUp: command_at = 0; if (port_menus_key(e, mine)) continue; if (!mine || e.modifierFlags & NSEventModifierFlagCommand) break; key(ty == NSEventTypeKeyDown, port_key_code(e.keyCode)); continue;       // not to AppKit: it would beep
             case NSEventTypeScrollWheel: if (mine) { double k = e.hasPreciseScrollingDeltas ? 1 : 48; slide_x += e.scrollingDeltaX * k, slide_y += e.scrollingDeltaY * k; } break;
             case NSEventTypeRotate: if (mine) twist(e.phase == NSEventPhaseBegan, e.rotation); break;
-            case NSEventTypeFlagsChanged: modifiers(e.modifierFlags); break;
+            case NSEventTypeFlagsChanged: modifiers(e.modifierFlags); command_at = (e.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask & ~NSEventModifierFlagCapsLock) == NSEventModifierFlagCommand ? port_seconds() : 0; break;
             default: break;
             }
             [NSApp sendEvent:e];
         }
         double t = slide_due - port_seconds(); if ((slide_x || slide_y) && t > 0 && t < 0.017) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); goto again; }        // one picture every 60th of a second, with all the fingers did until then
-        slide();
+        slide(); command_held(); port_menus_run(); if (port_turn) port_turn = 0, port_switch_full(); sizes();
+        static int told; if (!told && full && frames && !tests() && port_seconds() - first_at > 2) { told = 1; if (![port_prefs() boolForKey:@"ToldMenus"]) [port_prefs() setBool:YES forKey:@"ToldMenus"], port_note("For the Mac's menus, hold ⌘ for a moment, or push the pointer up against the top of the screen"); }
         if (win) { static NSSize was; NSSize s = view.bounds.size; if (!NSEqualSizes(s, was)) { was = s; [CATransaction begin]; [CATransaction setDisableActions:YES]; lay_out(); [CATransaction commit]; } cursor(); }
         const char *shots = getenv("SHOTS"), *c = shots ? strrchr(shots, ':') : NULL; static int k; if (c && first_at && now - first_at >= k * atof(c + 1)) { char f[600]; snprintf(f, sizeof f, "%.*s/%03d.png", (int)(c - shots), shots, k++); port_screen_png(f); }
     }
     left = port_seconds();
-    if (closing) { static double asked; int again = asked && port_seconds() - asked > 1; asked = port_seconds(); closing = 0; uint32_t h = hle_first_hwnd(); port_log(again ? "closing, asked again" : "closing"); if (h && !again) hle_post_message(h, 0x10, 0, 0); else hle_exit(0); }
+    if (closing) { static double asked; int again = asked && port_seconds() - asked > 1; asked = port_seconds(); closing = 0; uint32_t h = hle_first_hwnd(); port_log(again ? "closing, asked again" : "closing"); if (h && !again && !port_film) hle_post_message(h, 0x10, 0, 0); else hle_exit(0); }
 }
 __attribute__((constructor)) static void hook(void) { hle_dd_primary_hook = present; }
 

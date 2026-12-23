@@ -2,7 +2,7 @@
 
 Tested 23 December 2026 on a Mac with a screen of 1728x1117 points.
 
-The game fills the whole screen, also beside the camera, without black borders. Ctrl-Cmd-F, View > Enter Full Screen or the green button switches between full screen and a window; the choice is kept for the next start.
+The game fills the whole screen, also beside the camera, without black borders. Ctrl-Cmd-F, F6 or View > Play in a Window switches between full screen and a window; the choice is kept for the next start.
 
 ## What the player sees
 
@@ -13,7 +13,7 @@ The game fills the whole screen, also beside the camera, without black borders. 
 | Title, menus, overseers, mission texts | The game's pictures are 4:3. They are enlarged to the full height, and a dark, soft copy of the picture fills the sides |
 | Films | Enlarged to the full width, with the same soft copy above and below |
 
-The game's third size, "1024 x 768 resolution" in Options > Display settings, is now called "Fill the whole screen" (in the English game). New players start with it. A player who chose 640x480 or 800x600 before keeps that size until they choose the new one.
+The game's third size, "1024 x 768 resolution" in Options > Display settings, is now called "Fill the whole screen" (in the English game). Everybody starts with it. Other sizes, windowed mode and the keys: `menus-results.md`.
 
 ## How it works
 
@@ -44,4 +44,3 @@ The game's third size, "1024 x 768 resolution" in Options > Display settings, is
 
 - The real screen with a player in front: the tests run behind other windows, and their pictures are put together from the window's layers. Starting straight into full screen, as `port/play.sh` does, the keys and buttons that switch, the remembered choice, Cmd-Tab and more than one screen are untested.
 - The world map with a click on a city, battles, and the Mission Editor at the large size.
-- "Windowed screen" in the game's own Display settings changes nothing in full screen; use Ctrl-Cmd-F.
