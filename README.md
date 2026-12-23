@@ -6,6 +6,8 @@ Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for
 
 *A city in the port. It was made with scripts, which placed the pyramids already finished.*
 
+**[Watch the video](https://youtu.be/VXEk9x4L8zE)** (46 seconds)
+
 ## What you need
 
 - A Mac with Apple silicon, macOS 26 or later, 3 GB of free space and an internet connection. So far it has only been tried on one Mac, with macOS 27.
