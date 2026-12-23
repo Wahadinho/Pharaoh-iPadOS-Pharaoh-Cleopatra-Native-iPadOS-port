@@ -18,7 +18,7 @@ State: the game runs in a Mac window with sound and films; the first mission can
 ## Build and test
 
 - `tools/build.sh` does everything, from the game's files to `work/port/pharaoh`, in about 80 seconds. After a change in `port/` only: `make -f port/Makefile -j10`. Play with `port/play.sh`; saves go to `work/port/user`.
-- `tools/drive.sh` plays the game from the command line, silent, behind other windows and with its own saves, and leaves a picture in `work/port/drive.png`. The verbs and the other test variables (`SHOTS`, `PEEK`, `RECORD`) are described at the top of `port/screen.m` and in `port/coreaudio.c`. Menus need a `move` onto an entry before the `click`. `tools/soundcmp.py` compares recorded sound with the game's files.
+- `tools/drive.sh` plays the game from the command line, silent, behind other windows and with its own saves, and leaves a picture in `work/port/drive.png`. The verbs and the other test variables (`SHOTS`, `PEEK`, `POKE`, `RECORD`) are described at the top of `port/screen.m` and in `port/coreaudio.c`. Menus need a `move` onto an entry before the `click`. `tools/soundcmp.py` compares recorded sound with the game's files.
 - `TRACE=calls` lists the Windows calls, `HLE_FILETRACE=1` the files.
 - `port/patch_runtime.py` makes our changed copies of pcrecomp's runtime files in `work/port/gen`: change the runtime there.
 - `tools/lift.sh` is the first part of the build: it translates the game and starts it up to `WinMain` in a small test host. `V=1 tools/host/run.sh` lists every Windows call that start makes.

@@ -24,15 +24,31 @@ The game opens in a Mac window, plays its opening film and music, and can be pla
 | Where | Before | Now |
 |---|---|---|
 | Film, menus, a message on the screen | 100% of one core | 3 to 5% |
-| First mission's village, 1024x768, highest speed | 100% | about 11%, partly with a message open |
-| The same, pointer held at the edge | 100% | about 19% |
+| First mission's empty map, 640x480, speed 30% to 100% | not measured | 4 to 5% |
+| The same, pointer held at the edge | not measured | about 5% |
+
+Before the speed was limited (below), a village at 1024x768 took about 11%, and 19% at the edge; that has not been measured again.
 
 The game never waits: between two steps it draws the same map again and again, unseen. `rest()` in `port/screen.m` sleeps until the game's next step is due, or until the mouse or keyboard is used.
+
+## Speed
+
+Measured over 5 seconds each; the game's clock and real time agree within 0.03 seconds.
+
+| Speed setting | City steps a second | By the game's table |
+|---|---|---|
+| 100% | 60 | no limit; ours is 62 |
+| 90% | 44 | 45 |
+| 80% | 26.5 | 27 |
+| 70% | 17 | 17.5 |
+| 50% | 9 | 9 |
+| 30% | 4 | 4 |
 
 ## Found and fixed
 
 - **A new family was not accepted.** The runtime could not list a folder that only the player's files have (`Save`).
 - **Time stood still after loading a city** when the game started in 1024x768. The game stops its clock while the map scrolls, and it took everything beyond 640x480 for the screen's edge: Windows announces a new screen size (`WM_DISPLAYCHANGE`), the runtime didn't.
+- **The city ran far too fast** (found by playing). At the 100% speed setting, which GOG's settings file asks for, the game takes a step on every turn of its loop, held back only by a slow PC: 444 steps a second here. Such turns now last at least 16 ms (`TURN` in `port/screen.m`), and so do those that scroll the map.
 - **Letters typed at once were lost.** Only in our tests; they now type one letter at a time.
 
 ## Not checked yet
@@ -41,7 +57,7 @@ The game never waits: between two steps it draws the same map again and again, u
 - Speech and the single sounds of buildings. Only music and film sound were compared.
 - Big cities, later missions, battles, monuments, the Mission Editor beyond its first list, Cleopatra's missions.
 - Long sessions. The longest run was about four and a half minutes.
-- The game runs at its highest speed setting (100%), which GOG's settings file asks for. That may be faster than it was on old computers.
+- Whether 60 steps a second at 100% feels right: it is our choice, just above the 90% setting's 45.
 
 ## Next
 

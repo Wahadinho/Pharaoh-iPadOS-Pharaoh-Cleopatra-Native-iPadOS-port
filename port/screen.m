@@ -6,7 +6,7 @@
 //   move x y | click x y | rclick x y | down x y | up x y | key code [shift] [control] | type text | shot file.png | quit
 //   size w h: the window, in points | press x y, presskey code: a click on that point of the picture and a Mac key code, as events from AppKit, like a player's
 // PEEK=6059E4,E38DCC logs those game variables (hexadecimal addresses) with every picture saved.
-// SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
+// POKE=E38E6C=70,... sets game variables (address in hexadecimal, value in decimal) at the script's "poke". SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
 #import <AppKit/AppKit.h>
 #import <IOSurface/IOSurface.h>
 #import <QuartzCore/QuartzCore.h>
@@ -127,6 +127,7 @@ static void scripted(const char *s) {
     for (size_t l = strlen(arg); l && arg[l - 1] == ' '; ) arg[--l] = 0;
     port_log("input at %.1f s: %s %s (%u pictures shown)", now, w, arg, frames);
     if (!strcmp(w, "shot")) port_screen_png(arg); else if (!strcmp(w, "quit")) closing = 1;
+    else if (!strcmp(w, "poke")) { for (const char *c = getenv("POKE"); c && *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (*e != '=') break; *(int32_t *)(RECOMP_MEM_BASE + v) = (int32_t)strtol(e + 1, &e, 10); c = e; } }
     else if (!strcmp(w, "size")) { int W = 0, H = 0; if (sscanf(arg, "%d %d", &W, &H) == 2 && win) [win setContentSize:NSMakeSize(W, H)]; }
     else if (!strcmp(w, "press")) { double X = 0, Y = 0; sscanf(arg, "%lf %lf", &X, &Y); CGRect r = place(); NSPoint q = [view convertPoint:NSMakePoint(r.origin.x + (X + 0.5) * r.size.width / pw, r.origin.y + (Y + 0.5) * r.size.height / ph) toView:nil]; real = now + 1;
         static const NSEventType T[] = { NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp }; for (int i = 0; i < 3; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent mouseEventWithType:T[i] location:q modifierFlags:0 timestamp:0 windowNumber:win.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0] atStart:NO]; }); }
@@ -139,12 +140,17 @@ static void scripted(const char *s) {
 // Its clocks (all in ms): a picture every 50, a step of the city by the speed setting, a step of the scrolling map by the scroll setting.
 #define G32(a) (*(volatile int32_t *)(RECOMP_MEM_BASE + (a)))
 #define G8(a) (*(volatile uint8_t *)(RECOMP_MEM_BASE + (a)))
+// At 100% the city and the map may step on every turn of the game's loop: in 1999 the PC's own slowness was the limit. TURN is ours, in seconds: at most 62 steps a second (at 90% the game's own table makes 45).
+#define TURN 0.016
 static void rest(double left) {
+    static int32_t turn; static double began; int32_t n = G32(0xE390EC);
+    int scrolling = G32(0xE38DCC); if (n != turn) { turn = n; double t = TURN - (port_seconds() - began); if (t > 0 && (scrolling || G32(0xE38E6C) > 90)) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); } began = port_seconds(); }
     int32_t now = (int32_t)hle_ticks_ms(), wait = 0;
     if (G8(0xE38DDA) && !G8(0xE38DC8)) {        // page 0 may hold a film; the byte asks for a picture at once. A film on the whole screen stops these clocks, and then only idle turns rest, below
         wait = 50 - G32(0xE92E08) - (now - G32(0xE36C88)); int s = (100 - G32(0xE38E6C)) / 10, m = (100 - G32(0xE38E70)) / 10, c = s < 0 ? 0 : s > 10 ? 10 : s;
-        int city = G32(0x5E1DB4 + 4 * (uint32_t)c) + 2 - (now - G32(0xE94DB8)), scroll = 12 * m + 2 - (now - G32(0xE94DB4));       // one that is overdue isn't running
-        if (city >= 0 && city < wait) wait = city; if (scroll >= 0 && scroll < wait) wait = scroll; if (wait > 50) wait = 0;
+        int city = G32(0x5E1DB4 + 4 * (uint32_t)c) + 2 - (now - G32(0xE94DB8)), scroll = scrolling ? 12 * m + 2 - (now - G32(0xE94DB4)) : 1000;       // a step that is a little late is due now; one that is very late isn't running
+        if ((city <= 0 && city > -100) || (scroll <= 0 && scroll > -100)) return;
+        if (city > 0 && city < wait) wait = city; if (scroll > 0 && scroll < wait) wait = scroll; if (wait > 50) wait = 0;
     }
     if (wait <= 0) { if (port_seconds() - left >= 0.0003) return; wait = 1; }
     hle_block_begin(); @autoreleasepool { [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:wait / 1000.0] inMode:NSDefaultRunLoopMode dequeue:NO]; } hle_block_end();
