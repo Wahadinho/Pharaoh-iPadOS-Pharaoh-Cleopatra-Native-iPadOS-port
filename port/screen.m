@@ -4,6 +4,7 @@
 // For tests: INPUT="seconds verb arguments; ..." plays input, counted from the first picture, and ignores the real mouse and keyboard:
 //   (INPUT=@file reads them from a file that may grow while the game runs: tools/drive.sh)
 //   move x y | click x y | rclick x y | down x y | up x y | key code [shift] [control] | type text | shot file.png | window file.png (the Mac window as it looks) | quit
+//   slide dx dy [n]: two fingers, points a step, n steps (30) at 60 a second | twist degrees | camera: logs where the maps and lists are
 //   full 1 | full 0: full screen or not | size w h: the window, in points | press x y, presskey code: a click on that point of the picture and a Mac key code, as events from AppKit, like a player's
 // PEEK=6059E4,E38DCC logs those game variables (hexadecimal addresses) with every picture saved.
 // POKE=E38E6C=70,... sets game variables (address in hexadecimal, value in decimal) at the script's "poke". SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
@@ -179,9 +180,35 @@ static void modifiers(NSEventModifierFlags now) {
     static NSEventModifierFlags was; static const struct { NSEventModifierFlags m; uint8_t vk; } M[] = { { NSEventModifierFlagShift, 0x10 }, { NSEventModifierFlagControl, 0x11 }, { NSEventModifierFlagOption, 0x12 } };
     static const uint8_t scan[] = { 42, 29, 56 }; for (int i = 0; i < 3; i++) if ((was ^ now) & M[i].m) hle_input_key((now & M[i].m) != 0, M[i].vk, scan[i]); was = now;
 }
+// Two fingers on a trackpad slide what the page shows: the map of the city or of the world, a list or a text. A mouse wheel does the same, a notch being 48 points. A twist turns the city.
+// The city's camera is a column (60 pixels) and an even row (15); port_ox x port_oy are the pixels beyond them (port/wide.py). At the game's smaller sizes the map moves by whole tiles.
+int port_ox, port_oy, port_inside, port_seen; uint32_t port_scratch, port_arrow[2]; static int seen, list_page = -1, list_turn; static double slide_x, slide_y, sliding;      // port_seen: what the page has asked for in this turn of the game's loop, seen: in the last one
+static int step_of(double *left, double unit) { double n = floor(*left / unit + 1e-9); *left -= n * unit; return (int)n; }       // whole steps out of a rest, which stays positive
+static void slide(void) {                      // moves by slide_x, slide_y, in points; the content goes with the fingers
+    static double next, fx, fy, line; double now = port_seconds(); if ((!slide_x && !slide_y) || now < next || !frames) return; next = now + 1 / 65.0, sliding = now + 0.1;
+    CGRect r = place(); double dx = -slide_x * cw / r.size.width, dy = -slide_y * ch / r.size.height; slide_x = slide_y = 0; int page = G8(0xE38DDA);
+    if (page == 0x14 || page == 0x15) {        // the map of the world
+        static double wx, wy; wx += dx, wy += dy; int a = step_of(&wx, 1), b = step_of(&wy, 1); G32(0x775910) += a, G32(0x77590C) += b; hle_call_guest(0x442800, 0, NULL);
+    } else if (list_page == page && G32(0xE390EC) - list_turn < 20) {         // a line is 16 pixels; the page's own arrow buttons do it
+        line += dy; int n = (int)(line / 16); line -= n * 16; uint32_t b = port_arrow[n > 0]; if (!n || !b) return;
+        G32(0xD3B198) = G32(b + 28), G32(0xD3B194) = G32(b + 32); for (n = abs(n) > 30 ? 30 : abs(n); n; n--) hle_call_guest((uint32_t)G32(b + 16), 0, NULL);
+    } else if (seen & 2) {                     // 15 rows from the first one shown, counted from 1; each player has one
+        line += dy; int n = (int)(line / 16), last = G32(0xF53E6C) - 14; line -= n * 16; uint32_t a = 0xEA60A4 + (uint32_t)G32(0xEAAC28) * 0x49D8; if (!n || last < 1) return;
+        n += G32(a); G32(a) = n < 1 ? 1 : n > last ? last : n;
+    } else if (seen & 4) {
+        int smooth = port_scratch && G32(0xE38DB0) == port_w; if (smooth) fx = port_ox + (fx - floor(fx)), fy = port_oy + (fy - floor(fy)); fx += dx, fy += dy;
+        int c = G32(0xBCA2BC) + step_of(&fx, 60), l = G32(0xBCA2C0) + step_of(&fy, 30) * 2; G32(0xBCA2BC) = c, G32(0xBCA2C0) = l; hle_call_guest(0x4DE080, 0, NULL);        // which keeps it on the map
+        int c2 = G32(0xBCA2BC), l2 = G32(0xBCA2C0); if (c2 != c) fx = c2 < c ? 59 : 0; if (l2 != l) fy = l2 < l ? 29 : 0; if (smooth) port_ox = (int)fx, port_oy = (int)fy;
+    } else return;
+    G8(0xE38DCA) = 1, G8(0xE38DC8) = 1;        // a new picture now
+}
+static void twist(int begins, double degrees) {         // each eighth of a circle is a quarter turn of the city, by the game's keys
+    static double turned; if (begins) turned = 0; turned += degrees; if (fabs(turned) < 45) return; uint32_t vk = turned > 0 ? 0x21 : 0x22; turned = 0; if (G8(0xE38DDA) == 1) key(1, vk), key(0, vk);
+}
 static double real;                              // until then, tests let AppKit's events through
 static void scripted(const char *s) {
     static size_t at, type_at; static int up, x, y; static double up_at; static char typed[100]; double t; int n; char w[16]; double now = port_seconds() - first_at; if (!first_at) return;
+    static double slide_dx, slide_dy, slid_at; static int slide_n; if (slide_n && now >= slid_at + 1 / 60.0) slid_at = now, slide_x += slide_dx, slide_y += slide_dy, slide_n--;      // as a trackpad sends it, 60 times a second
     if (up && now >= up_at) { if (up < 0) key(0, (uint32_t)-up); else hle_input_mouse((uint32_t)up, x, y); up = 0; return; }
     if (!up && typed[type_at]) { int c = toupper(typed[type_at++]); key(1, (uint32_t)c); up = -c, up_at = now + 0.05; return; }
     if (up || !s[at] || sscanf(s + at, " %lf %15[^ ;]%n", &t, w, &n) < 2 || now < t) return;
@@ -192,6 +219,9 @@ static void scripted(const char *s) {
     if (!strcmp(w, "shot")) port_screen_png(arg); else if (!strcmp(w, "quit")) closing = 1;
     else if (!strcmp(w, "poke")) { for (const char *c = getenv("POKE"); c && *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (*e != '=') break; *(int32_t *)(RECOMP_MEM_BASE + v) = (int32_t)strtol(e + 1, &e, 10); c = e; } }
     else if (!strcmp(w, "full")) full_screen(atoi(arg));
+    else if (!strcmp(w, "slide")) { sscanf(arg, "%lf %lf %d", &slide_dx, &slide_dy, &slide_n) == 3 ? 0 : (slide_n = 30); }
+    else if (!strcmp(w, "twist")) twist(1, atof(arg));
+    else if (!strcmp(w, "camera")) port_log("camera: column %d + %d, row %d + %d, list %d, world %d %d, turned %d, seen %d", G32(0xBCA2BC), port_ox, G32(0xBCA2C0), port_oy, list_page, G32(0x775910), G32(0x77590C), G32(0xE94E04), seen);
     else if (!strcmp(w, "window")) @autoreleasepool {       // macOS lets no program photograph a window unasked, so the layers are drawn here as they lie
         NSSize z = view.bounds.size; CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c = CGBitmapContextCreate(NULL, (size_t)z.width, (size_t)z.height, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
         if (!back.hidden && back.contents) { CGImageRef b = (__bridge CGImageRef)back.contents; double f = fmax(z.width / CGImageGetWidth(b), z.height / CGImageGetHeight(b)), W = f * CGImageGetWidth(b), H = f * CGImageGetHeight(b); CGContextDrawImage(c, CGRectMake((z.width - W) / 2, (z.height - H) / 2, W, H), b); }
@@ -214,7 +244,7 @@ static void scripted(const char *s) {
 #define TURN 0.016
 static void rest(double left) {
     static int32_t turn; static double began; int32_t n = G32(0xE390EC);
-    int scrolling = G32(0xE38DCC); if (n != turn) { turn = n; double t = TURN - (port_seconds() - began); if (t > 0 && (scrolling || G32(0xE38E6C) > 90 || G8(0xE38DDA) != 1)) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); } began = port_seconds(); }
+    int scrolling = G32(0xE38DCC); if (n != turn) { turn = n; seen = port_seen, port_seen = 0; if (seen & 1) list_page = G8(0xE38DDA), list_turn = n; double t = TURN - (port_seconds() - began); if (t > 0 && (scrolling || G32(0xE38E6C) > 90 || G8(0xE38DDA) != 1)) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); } began = port_seconds(); }
     int32_t now = (int32_t)hle_ticks_ms(), wait = 0;
     if (G8(0xE38DDA) && !G8(0xE38DC8)) {        // page 0 may hold a film; the byte asks for a picture at once. A film on the whole screen stops these clocks, and then only idle turns rest, below
         wait = 50 - G32(0xE92E08) - (now - G32(0xE36C88)); int s = (100 - G32(0xE38E6C)) / 10, m = (100 - G32(0xE38E70)) / 10, c = s < 0 ? 0 : s > 10 ? 10 : s;
@@ -222,6 +252,7 @@ static void rest(double left) {
         if ((city <= 0 && city > -100) || (scroll <= 0 && scroll > -100)) return;
         if (city > 0 && city < wait) wait = city; if (scroll > 0 && scroll < wait) wait = scroll; if (wait > 50) wait = 0;
     }
+    if (sliding > port_seconds() && wait > 4) wait = getenv("INPUT") ? 1 : 4;            // the next step of the fingers is near; a real one ends the wait, a test's does not
     if (wait <= 0) { if (port_seconds() - left >= 0.0003) return; wait = 1; }
     hle_block_begin(); @autoreleasepool { [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:wait / 1000.0] inMode:NSDefaultRunLoopMode dequeue:NO]; } hle_block_end();
 }
@@ -242,6 +273,7 @@ void port_screen_pump(void) {
         const char *script = getenv("INPUT"); static char live[1 << 16]; static size_t have; static FILE *f;
         if (script && script[0] == '@') { if (!f) f = fopen(port_path(script + 1), "r"); if (f) { clearerr(f); have += fread(live + have, 1, sizeof live - 1 - have, f); } script = live; }
         if (script) scripted(script);
+        if (!port_scratch && port_w > 1024) { void *p = hle_alloc((uint32_t)(port_w + 128) * (uint32_t)(port_h + 192) * 2); if (p) port_scratch = hle_va(p); }
         for (NSEvent *e; (e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil inMode:NSDefaultRunLoopMode dequeue:YES]); ) {
             NSEventType ty = e.type; int x, y, own = e.type == NSEventTypeAppKitDefined || e.type == NSEventTypeSystemDefined; if (script && !own && port_seconds() - first_at > real) continue;
             int mine = win && (e.window == win || (!e.window && ty == NSEventTypeMouseMoved)), in = !own && mine && where(e, &x, &y);
@@ -252,11 +284,14 @@ void port_screen_pump(void) {
             case NSEventTypeRightMouseDown: if (in || (mine && full)) hle_input_mouse(0x204, x, y); break;
             case NSEventTypeRightMouseUp: if (mine) hle_input_mouse(0x205, x, y); break;
             case NSEventTypeKeyDown: case NSEventTypeKeyUp: if (e.modifierFlags & NSEventModifierFlagCommand) break; key(ty == NSEventTypeKeyDown, e.keyCode < 128 ? VK[e.keyCode] : 0); continue;       // not to AppKit: it would beep
+            case NSEventTypeScrollWheel: if (mine) { double k = e.hasPreciseScrollingDeltas ? 1 : 48; slide_x += e.scrollingDeltaX * k, slide_y += e.scrollingDeltaY * k; } break;
+            case NSEventTypeRotate: if (mine) twist(e.phase == NSEventPhaseBegan, e.rotation); break;
             case NSEventTypeFlagsChanged: modifiers(e.modifierFlags); break;
             default: break;
             }
             [NSApp sendEvent:e];
         }
+        slide();
         if (win) { static NSSize was; NSSize s = view.bounds.size; if (!NSEqualSizes(s, was)) { was = s; [CATransaction begin]; [CATransaction setDisableActions:YES]; lay_out(); [CATransaction commit]; } cursor(); }
         const char *shots = getenv("SHOTS"), *c = shots ? strrchr(shots, ':') : NULL; static int k; if (c && first_at && now - first_at >= k * atof(c + 1)) { char f[600]; snprintf(f, sizeof f, "%.*s/%03d.png", (int)(c - shots), shots, k++); port_screen_png(f); }
     }

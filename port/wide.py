@@ -8,9 +8,10 @@ Run again, it starts from the unchanged files, which it keeps as *.orig.
 import os, re, sys
 D = sys.argv[1]; MARK = '/* changed by port/wide.py */\n'
 W, H, DX = '(uint32_t)port_w', '(uint32_t)port_h', '(uint32_t)(port_w - 1024)'
-HEAD = MARK + r'''__attribute__((weak)) int port_w = 1024, port_h = 768, port_large = 0;      /* port/screen.m has the real ones */
-#define PORT_COLS ((port_w - 184 + 59) / 60)
-#define PORT_ROWS ((port_h > 768 ? port_h - 30 + 14 : port_h - 30) / 15 + 1)
+HEAD = MARK + r'''__attribute__((weak)) int port_w = 1024, port_h = 768, port_large = 0, port_ox = 0, port_oy = 0, port_inside = 0, port_seen = 0;      /* port/screen.m has the real ones */
+__attribute__((weak)) uint32_t port_scratch = 0, port_arrow[2] = { 0, 0 };
+#define PORT_COLS ((port_w - 184 + 59) / 60 + (port_w > 1024))
+#define PORT_ROWS ((port_h > 768 || port_w > 1024 ? port_h - 30 + 14 + 30 : port_h - 30) / 15 + 1)
 #define PORT_MIN(a, b) ((uint32_t)((int)(a) < (int)(b) ? (int)(a) : (int)(b)))
 #define PORT_DRAW(img, x, y) do { PUSH32(esp, y); PUSH32(esp, x); PUSH32(esp, img); ecx = 0xF55BB0u; RECOMP_CALL(sub_0053E590); } while (0)
 /* a painting smaller than the screen lies in its middle, on black */
@@ -23,11 +24,27 @@ static void port_page(void) {
     MEM32(0xE38DB0) = MEM32(0xE38DB8) = MEM32(0xD3B558) = w, MEM32(0xE38DAC) = MEM32(0xE38DB4) = MEM32(0xD3B550) = h, MEM32(0xE38DA8) = (w - 640) / 2, MEM32(0xE38DA4) = (h - 480) / 2;
     if (map && (int)MEM32(0x775910) < 0) MEM32(0x775910) = 0;      /* the map's first column, chosen while the page was wider than the map */
 }
-static void port_edge(int back) {
-    static uint16_t kept[64 * 1600]; static int x, n, h; int cols = (int)MEM32(0x70E464), pitch = (int)MEM32(0xE38D94); uint8_t *px = (uint8_t *)(RECOMP_MEM_BASE + MEM32(0xE92E18));
-    if (!back) { x = port_w - (cols == PORT_COLS ? 186 : 66), n = (int)MEM32(0x70E438) - x + 4, h = (int)MEM32(0xE38DAC); if (MEM32(0xE38DB0) != (uint32_t)port_w || (cols != PORT_COLS && cols != PORT_COLS + 2) || port_w == 1024 || n > 64 || h > 1600 || !MEM32(0xE92E18)) n = 0; }
-    for (int y = 0; n > 0 && y < h; y++) { void *a = px + (long)y * pitch + x * 2, *b = kept + y * n; memcpy(back ? a : b, back ? b : a, (size_t)n * 2); }
+/* The map moves by whole columns and pairs of rows. So that fingers can slide it by pixels, the game draws it as ever, but into a buffer of its own with a column and two rows
+   more, and the part that shows is copied from there, port_ox x port_oy pixels further. That also keeps the map off the side panel (its floor tiles know no clipping). */
+#define PORT_MAP (port_scratch && MEM32(0xE38DB0) == (uint32_t)port_w && (MEM32(0x70E464) == PORT_COLS || MEM32(0x70E464) == PORT_COLS + 2) && MEM32(0x70E460) == PORT_ROWS)
+static void port_map(int end) {
+    static uint32_t picture, pitch, width; int n = port_w - (MEM32(0x70E464) == PORT_COLS ? 186 : 66);
+    if (!end) {
+        if (!PORT_MAP) return; port_inside = 1, picture = MEM32(0xE92E18), pitch = MEM32(0xE38D94), width = MEM32(0xE38D9C);
+        MEM32(0xE92E18) = port_scratch, MEM32(0xE38D9C) = port_w + 128, MEM32(0xE38D94) = (port_w + 128) * 2; return;
+    }
+    if (!port_inside) return; port_inside = 0, MEM32(0xE92E18) = picture, MEM32(0xE38D94) = pitch, MEM32(0xE38D9C) = width;
+    for (int y = 30; y < port_h; y++) memcpy((void *)(RECOMP_MEM_BASE + picture + (size_t)y * pitch), (void *)(RECOMP_MEM_BASE + port_scratch + (size_t)(y + port_oy) * (size_t)(port_w + 128) * 2 + (size_t)port_ox * 2), (size_t)n * 2);
 }
+/* Every turn a page checks its buttons here: x, y, records of 36 bytes, how many. Those with picture 8 or 12 of group 365 are the arrows at a list's ends, up and down. */
+static void port_buttons(uint32_t r, int n) {
+    for (; n > 0 && n < 100; n--, r += 36) if (MEM16(r + 10) == 365 && MEM8(r + 24) && (MEM32(r + 12) == 8 || MEM32(r + 12) == 12)) port_arrow[MEM32(r + 12) == 12] = r, port_seen |= 1;
+}
+/* from a point of the screen to the buffer (not from the bar at the top), and back */
+#define PORT_IN_X(x) ((x) + (uint32_t)(PORT_MAP && !port_inside ? port_ox : 0))
+#define PORT_IN_Y(y) ((y) + (uint32_t)(PORT_MAP && !port_inside && (int)(y) >= 30 ? port_oy : 0))
+#define PORT_OUT_X(x) ((x) - (uint32_t)(PORT_MAP && !port_inside ? port_ox : 0))
+#define PORT_OUT_Y(y) ((y) - (uint32_t)(PORT_MAP && !port_inside ? port_oy : 0))
 '''
 S = []                                                  # address, old text, new text
 def sub(new, old, *at): S.extend((a, old, new) for a in at)
@@ -38,9 +55,15 @@ S.append((0x4148FB, 'eax = ', 'MEM32(0xE38E68) = eax = '))
 # the map: rows and columns with the side panel hidden (4DDEC0) and shown (4DDF20), and where the panel begins
 sub('PORT_ROWS', '0x32u', 0x4DDEF2, 0x4DDF48); sub('PORT_COLS + 2', '0x10u', 0x4DDEF4); sub('PORT_COLS', '0xEu', 0x4DDF4A)
 sub('port_w - 186', '0x346u', 0x51E974); sub('port_w - 66', '0x3BEu', 0x51E97E)
-# the map may cover a part of the panel: that is kept while the map is drawn, and put back (the game's floor tiles know no clipping)
-S += [(0x430D30, 'eax = ', 'port_edge(0); eax = '), (0x430E56, 'RECOMP_FLAGS_OUT();', 'port_edge(1); RECOMP_FLAGS_OUT();'), (0x430E60, 'eax = ', 'port_edge(0); eax = '), (0x430EEC, 'RECOMP_FLAGS_OUT();', 'port_edge(1); RECOMP_FLAGS_OUT();')]
-# the map reaches the lower edge, without the black line below it (patch_runtime.py gives the picture some hidden rows for the last row of the map)
+S += [(0x430D30, 'eax = ', 'port_map(0); eax = '), (0x430E56, 'RECOMP_FLAGS_OUT();', 'port_map(1); RECOMP_FLAGS_OUT();'), (0x430E60, 'eax = ', 'port_map(0); eax = '), (0x430EEC, 'RECOMP_FLAGS_OUT();', 'port_map(1); RECOMP_FLAGS_OUT();')]
+# which tile is at a point, and where a tile is (for what is drawn over the map)
+sub('PORT_IN_X(MEM32(0xE38E34))', 'MEM32(0xE38E34)', 0x430794); sub('PORT_IN_Y(MEM32(0xE38E30))', 'MEM32(0xE38E30)', 0x4307D0)
+sub('PORT_IN_X(MEM32(esp + 0xC))', 'MEM32(esp + 0xC)', 0x430962); sub('PORT_IN_Y(MEM32(esp + 0x1C))', 'MEM32(esp + 0x1C)', 0x430998)
+sub('= PORT_OUT_X(edx);', '= edx;', 0x4F0C5C, 0x4F0C7C, 0x4F0CB6); sub('= PORT_OUT_X(esi);', '= esi;', 0x4F0CEE)
+sub('= PORT_OUT_Y(eax);', '= eax;', 0x4F0C92); sub('= PORT_OUT_Y(ecx);', '= ecx;', 0x4F0CCC, 0x4F0D02)
+# what a slide of the fingers can move on this page: 1 a list with arrows, 2 the commerce overseer's list, 4 the map
+S += [(0x4259A7, 'eax = ', 'port_buttons(esi, (int)ebp); eax = '), (0x55BB90, 'eax = ', 'port_seen |= 2; eax = '), (0x4CF660, 'PUSH32(esp, ecx)', 'port_seen |= 4; PUSH32(esp, ecx)')]
+# the map reaches the lower edge, without the black line below it
 S.append((0x51E9C2, 'PUSH32(esp, 9)', 'PUSH32(esp, port_h > 768 ? 0 : 9)'))
 # the border at the right edge, 24 pixels
 sub('port_w - 24', '0x3E8u', 0x51FE17, 0x53712A)
