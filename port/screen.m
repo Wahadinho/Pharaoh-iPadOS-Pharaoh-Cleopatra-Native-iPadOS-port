@@ -38,6 +38,9 @@ static int cx, cy, cw, ch;                       // the part of the picture that
 - (BOOL)windowShouldClose:(id)s { closing = 1; return NO; }
 - (BOOL)windowShouldZoom:(NSWindow *)w toFrame:(NSRect)r { full_screen(1); return NO; }
 - (void)switchFullScreen:(id)s { full_screen(!full); [NSUserDefaults.standardUserDefaults setBool:!full forKey:@"Windowed"]; }
+- (void)showSaves:(id)s {      // before the first save there is only the folder they will go to
+    NSString *u = @(port_user_folder), *g = [u stringByAppendingPathComponent:@"game/Save"]; [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:[NSFileManager.defaultManager fileExistsAtPath:g] ? g : u]];
+}
 - (BOOL)validateMenuItem:(NSMenuItem *)i { if (i.action == @selector(switchFullScreen:)) i.title = full ? @"Exit Full Screen" : @"Enter Full Screen"; return YES; }
 - (void)applicationDidBecomeActive:(NSNotification *)n { full_front(); }
 - (void)applicationDidResignActive:(NSNotification *)n { full_front(); }
@@ -54,7 +57,7 @@ static void largest(void) {
 }
 void port_screen_start(void) { @autoreleasepool {
     [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; delegate = [GameDelegate new]; NSApp.delegate = delegate;
-    NSMenu *bar = [NSMenu new], *m = [NSMenu new], *v = [[NSMenu alloc] initWithTitle:@"View"]; [m addItemWithTitle:@"Quit Pharaoh" action:@selector(terminate:) keyEquivalent:@"q"]; [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = m;
+    NSMenu *bar = [NSMenu new], *m = [NSMenu new], *v = [[NSMenu alloc] initWithTitle:@"View"]; [m addItemWithTitle:@"Show Saved Games in Finder" action:@selector(showSaves:) keyEquivalent:@""]; [m addItem:NSMenuItem.separatorItem]; [m addItemWithTitle:@"Hide Pharaoh" action:@selector(hide:) keyEquivalent:@"h"]; [m addItemWithTitle:@"Quit Pharaoh" action:@selector(terminate:) keyEquivalent:@"q"]; [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = m;
     [v addItemWithTitle:@"Enter Full Screen" action:@selector(switchFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand; [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = v;
     NSApp.mainMenu = bar; [NSApp finishLaunching]; largest(); port_log("largest size %d x %d", port_w, port_h);
 } }

@@ -2,8 +2,10 @@
 #import <AppKit/AppKit.h>
 #include <dlfcn.h>
 #include <execinfo.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdarg.h>
 #include <sys/stat.h>
 #include <sys/ucontext.h>
@@ -32,8 +34,15 @@ void port_backtrace(void) {                    // translated functions keep thei
 void port_unimplemented(const char *n) {
     fprintf(stderr, "[port] %s is not written yet; arguments %08X %08X %08X %08X %08X %08X\n", n, A32(0), A32(1), A32(2), A32(3), A32(4), A32(5)); port_backtrace();
 }
+static int in_app;      // started as Pharaoh.app, not from the project's folder
+static void tell(void) {      // an app that just vanishes tells the player nothing. Another program shows this: this one is past it
+    if (!in_app || getenv("INPUT") || getenv("BEHIND")) return;
+    char *say[] = { "/usr/bin/osascript", "-e", "if button returned of (display alert \"Pharaoh stopped\" message \"Something went wrong. The end of its log says what.\" as critical buttons {\"Show Log\", \"OK\"} default button 2) is \"Show Log\" then do shell script \"open ~/Library/Logs/Pharaoh.log\"", 0 };
+    extern char **environ; pid_t p; posix_spawn(&p, say[0], 0, 0, say, environ);
+}
 static void crashed(int sig, siginfo_t *si, void *u) {
     static volatile int once; if (once++) _exit(9);
+    tell();
     uint64_t a = (uint64_t)si->si_addr, g = a - RECOMP_MEM_BASE; ucontext_t *uc = u; uint64_t pc = uc->uc_mcontext->__ss.__pc; Dl_info d; const char *n = dladdr((void *)pc, &d) && d.dli_sname ? d.dli_sname : "?";
     fprintf(stderr, "[port] signal %d at %p, guest address %08llX, in sub_%08X (last import %s), %s thread, at %s\n  eax %08X ecx %08X edx %08X ebx %08X esp %08X ebp %08X esi %08X edi %08X\n", sig, si->si_addr, g >> 32 ? 0 : g, g_cur_func, g_cur_import ? g_cur_import : "-", pthread_main_np() ? "main" : "another", n, g_eax, g_ecx, g_edx, g_ebx, g_esp, g_ebp, g_esi, g_edi);
     port_backtrace(); _exit(9);
@@ -71,8 +80,22 @@ static void u_LoadLibraryA(void) {
 static const win32hle_shim port_load[] = { { "LoadLibraryA", u_LoadLibraryA }, { 0, 0 } };
 
 static void on_exit_(int code) { port_log("exit %d", code); }
+// What the program reads is under root: the project's folder, or the app's Resources, where build.sh puts the same files. Settings and saves go to
+// port_user_folder. An app must not write inside itself: there it is the Mac's own place for them.
+char port_user_folder[1024];
+static void find_folders(void) { @autoreleasepool {
+    NSBundle *b = NSBundle.mainBundle; in_app = [b.bundlePath.pathExtension isEqual:@"app"]; const char *test = getenv("PORT_USER"); if (test) mkdir(test, 0755), realpath(test, port_user_folder);
+    if (in_app) {
+        NSFileManager *f = NSFileManager.defaultManager; NSString *lib = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES)[0], *user = [lib stringByAppendingPathComponent:@"Application Support/Pharaoh"], *log = [lib stringByAppendingPathComponent:@"Logs/Pharaoh.log"];
+        if (!test) [f createDirectoryAtPath:user withIntermediateDirectories:YES attributes:nil error:nil], strlcpy(port_user_folder, user.fileSystemRepresentation, sizeof port_user_folder);
+        [f createDirectoryAtPath:log.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]; int d = open(getenv("PORT_LOG") ?: log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (d >= 0) dup2(d, 2), dup2(d, 1), close(d);
+        [NSUserDefaults.standardUserDefaults addSuiteNamed:@"pharaoh"];      // the Mac settings made while playing with port/play.sh
+        chdir(b.resourcePath.fileSystemRepresentation);
+    } else if (!test) mkdir("work/port/user", 0755), realpath("work/port/user", port_user_folder);
+    realpath(".", root);
+} }
 int main(int argc, char **argv) {
-    setvbuf(stderr, 0, _IOLBF, 0); port_seconds(); realpath(".", root);
+    find_folders(); setvbuf(stderr, 0, _IOLBF, 0); port_seconds();
     struct sigaction sa = { 0 }; sa.sa_sigaction = crashed; sa.sa_flags = SA_SIGINFO | SA_ONSTACK; static char alt[1 << 20]; stack_t ss = { alt, sizeof alt, 0 }; sigaltstack(&ss, 0);
     int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT }; for (int i = 0; i < 6; i++) sigaction(sigs[i], &sa, 0);
     port_screen_start(); hle_mem_init(); win32hle_trace = port_trace("calls");
@@ -80,8 +103,8 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) win32hle_register(all[i]);       // the first one registered under a name wins
     hle_dsound_register_com(); eh32_standalone_init();
     // the game's own files are never written: what it saves goes to a folder of its own (PORT_USER: a test's), which lies over them
-    const char *user = getenv("PORT_USER") ?: "work/port/user"; mkdir(user, 0755); char full[1024], cwd[1024], args[500] = "\"C:\\game\\Pharaoh.exe\"";
-    if (!realpath(user, full) || !realpath("original/game", cwd)) hle_fatal("no original/game, or no %s", user);
+    const char *full = port_user_folder; char cwd[1024], args[500] = "\"C:\\game\\Pharaoh.exe\"";
+    if (access(full, W_OK) || !realpath("original/game", cwd)) hle_fatal("no original/game, or nothing can be written to %s", full);
     hle_set_drive('c', "original"); hle_set_overlay("original", full);
     char inf[1100]; snprintf(inf, sizeof inf, "%s/game/Pharaoh.inf", full); port_new_player = access(inf, F_OK) != 0;
     for (int i = 1; i < argc; i++) strlcat(args, " ", sizeof args), strlcat(args, argv[i], sizeof args);

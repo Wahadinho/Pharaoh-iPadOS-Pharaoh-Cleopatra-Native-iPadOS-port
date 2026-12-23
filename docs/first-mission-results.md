@@ -65,4 +65,4 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 
 Full screen and larger screens are done: [full-screen-results.md](full-screen-results.md).
 
-1. A Mac app that asks for the player's own copy of the game.
+The Mac app and its installer are done too: [mac-app-results.md](mac-app-results.md).

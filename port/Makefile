@@ -1,4 +1,4 @@
-# Build the Mac game from the project folder: make -f port/Makefile. tools/lift.sh and tools/lift_dll.py make the translated code first.
+# Build the Mac game from the project folder: make -f port/Makefile. build.sh makes the translated code first.
 PC := third_party/pcrecomp/runtime
 W := $(PC)/win32hle
 O := work/port/obj

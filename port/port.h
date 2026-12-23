@@ -16,6 +16,7 @@ extern const win32hle_shim port_user[], port_gdi[], port_stubs[];
 void port_log(const char *fmt, ...);
 int  port_trace(const char *topic);                     // TRACE=topic,topic... or TRACE=all
 double port_seconds(void);                              // since the start
+extern char port_user_folder[];                          // settings and saves
 const char *port_path(const char *p);                    // one of our own files: the game changes the current folder, these stay with the project
 void port_unimplemented(const char *name);
 void port_backtrace(void);

@@ -1,0 +1,56 @@
+# The Mac app: results
+
+23 December 2026. `Pharaoh.app` opens with a double click like any other app. A player makes it with `Pharaoh Installer.app`, which asks for their own copy of the game.
+
+## Why an installer
+
+The program holds the game's code, translated. So a finished app can't be shared, only made on each player's Mac from the copy they own. The installer holds our code and the projects it uses, and nothing of the game. It is built like the one for Caesar IV.
+
+## The parts
+
+- **`build.sh`** does the work: `./build.sh "/where/to/put/the/app" "/path/to/Pharaoh"`. The second path is a setup program, a disk image or a folder with the game. It checks the copy, translates, compiles and makes the app. It only does what is missing or has changed, and goes on where it stopped. `DEV=1 ./build.sh` makes `work/port/pharaoh` from `original/game` and no app.
+- **`installer/`** is a window around `build.sh`. It works in `~/Library/Caches/Pharaoh Installer`, removed when the app is ready, and puts the app in `/Applications`, or in `~/Applications` if it can't write there. If Apple's command line tools are missing, it opens Apple's own window for them. `installer/make.sh` packs `work/installer/Pharaoh Installer.zip` (3.5 MB), and stops if anything of the game or of this Mac's folders is in it.
+- **The app** holds a copy of the game (about 800 MB) and never writes inside itself. Saves and settings are in `~/Library/Application Support/Pharaoh`, the log in `~/Library/Logs/Pharaoh.log`. Its menu has "Show Saved Games in Finder". After a crash, a message offers the log.
+- **The icon** is made from the title picture in the player's own game. The installer has a drawing of ours.
+
+The first time `build.sh` makes an app from the project's folder, it copies the saves from `port/play.sh` (`work/port/user`) for it. After that the two are separate.
+
+**Only one edition works:** Pharaoh + Cleopatra from GOG.com, version 2.1.0.15. Any other `Pharaoh.exe` is refused with a message that says so. We have not looked at the Steam or CD editions.
+
+## Checked
+
+On an M4 Max, with macOS 27, behind the other windows, with empty home folders:
+
+| What | Result |
+|---|---|
+| The packed installer with GOG's setup program, from nothing | App ready in under 2 minutes; its game files are the same as in `original/game` |
+| A new player in that app, at 1728x1117 | New family, first mission, the city shows; the app itself did not change |
+| The app with the project's folder closed to it | Works: it needs nothing outside itself |
+| A city of 142,000 people in the app | Loads, and saves under a new name |
+| Opened as Finder does | Starts, and writes its log and settings to the right places |
+| Update of an app that is there | 78 seconds; program replaced, all saves and settings unchanged |
+| `build.sh` from the installer, with a disk image that holds the setup program, stopped in the middle | Nothing kept running, the image was closed, and the second start went on from there |
+| `build.sh` with the game's folder, a folder above it, or `Pharaoh.exe` itself | Accepted |
+| No paths, a missing path, an empty folder, another `Pharaoh.exe`, a folder with files missing, a text file, a place that can't be written to, the two paths swapped | Each refused with a message that says why |
+| The translation made by `build.sh` | The same, file for file, as with the old `tools/build.sh` |
+| The program started from the project's folder | Works as before |
+
+## Not checked
+
+- A Mac without Apple's command line tools, another Mac than this one, and macOS before 26, which the installer asks for.
+- The installer in a user's hands: choosing the game in the file window, and dropping it on the window.
+- "Show Saved Games in Finder" and the message after a crash (its script compiles).
+
+## Before anyone else gets the installer
+
+It is signed only for this Mac. macOS blocks a downloaded copy until it is signed with the developer certificate and checked by Apple:
+
+```bash
+SIGN="Developer ID Application: <name> (<team>)" installer/make.sh
+xcrun notarytool submit "work/installer/Pharaoh Installer.zip" --keychain-profile <profile> --wait
+xcrun stapler staple "work/installer/Pharaoh Installer.app"
+ditto -c -k --keepParent "work/installer/Pharaoh Installer.app" "work/installer/Pharaoh Installer.zip"
+spctl -a -vv "work/installer/Pharaoh Installer.app"      # must say: source=Notarized Developer ID
+```
+
+Commit first, then pack: the build number is the number of commits.
