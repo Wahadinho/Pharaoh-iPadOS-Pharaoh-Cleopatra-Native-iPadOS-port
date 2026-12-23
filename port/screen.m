@@ -140,11 +140,11 @@ static void scripted(const char *s) {
 // Its clocks (all in ms): a picture every 50, a step of the city by the speed setting, a step of the scrolling map by the scroll setting.
 #define G32(a) (*(volatile int32_t *)(RECOMP_MEM_BASE + (a)))
 #define G8(a) (*(volatile uint8_t *)(RECOMP_MEM_BASE + (a)))
-// At 100% the city and the map may step on every turn of the game's loop: in 1999 the PC's own slowness was the limit. TURN is ours, in seconds: at most 62 steps a second (at 90% the game's own table makes 45).
+// At 100% the city and the map may step on every turn of the game's loop: in 1999 the PC's own slowness was the limit. TURN is ours, in seconds, also for every page but the city (1): at most 62 steps a second (at 90% the game's own table makes 45).
 #define TURN 0.016
 static void rest(double left) {
     static int32_t turn; static double began; int32_t n = G32(0xE390EC);
-    int scrolling = G32(0xE38DCC); if (n != turn) { turn = n; double t = TURN - (port_seconds() - began); if (t > 0 && (scrolling || G32(0xE38E6C) > 90)) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); } began = port_seconds(); }
+    int scrolling = G32(0xE38DCC); if (n != turn) { turn = n; double t = TURN - (port_seconds() - began); if (t > 0 && (scrolling || G32(0xE38E6C) > 90 || G8(0xE38DDA) != 1)) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); } began = port_seconds(); }
     int32_t now = (int32_t)hle_ticks_ms(), wait = 0;
     if (G8(0xE38DDA) && !G8(0xE38DC8)) {        // page 0 may hold a film; the byte asks for a picture at once. A film on the whole screen stops these clocks, and then only idle turns rest, below
         wait = 50 - G32(0xE92E08) - (now - G32(0xE36C88)); int s = (100 - G32(0xE38E6C)) / 10, m = (100 - G32(0xE38E70)) / 10, c = s < 0 ? 0 : s > 10 ? 10 : s;
@@ -155,8 +155,12 @@ static void rest(double left) {
     if (wait <= 0) { if (port_seconds() - left >= 0.0003) return; wait = 1; }
     hle_block_begin(); @autoreleasepool { [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:wait / 1000.0] inMode:NSDefaultRunLoopMode dequeue:NO]; } hle_block_end();
 }
+// A new player starts at a calm speed. The game's own normal is 90% and 70% for scrolling, but it takes a PC with 23 MB of memory or less for a slow one and starts that at 100%,
+// and GOG's Pharaoh.ini gives the size as RAM=-1. Whoever has a settings file keeps what is in it.
+int port_new_player;                                  // port/main.m
+static void first_settings(void) { if (port_new_player && G32(0xE38E6C)) port_new_player = 0, G32(0xE38E6C) = 50, G32(0xE38E70) = 70; }
 void port_screen_pump(void) {
-    if (!pthread_main_np()) return; present(); static double last, left; double now = port_seconds();
+    if (!pthread_main_np()) return; first_settings(); present(); static double last, left; double now = port_seconds();
     rest(left); now = port_seconds();
     left = now; if (now - last < 0.002) return; last = now;
     @autoreleasepool {

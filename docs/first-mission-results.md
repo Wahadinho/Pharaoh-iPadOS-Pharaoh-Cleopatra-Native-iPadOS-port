@@ -44,11 +44,13 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 | 50% | 9 | 9 |
 | 30% | 4 | 4 |
 
+**The starting speed is ours: 50%, with 70% for scrolling.** The game's own normal is 90% and 70%. But it starts a PC with 23 MB of memory or less at 100% and 100%, and GOG's `Pharaoh.ini` gives the memory as `RAM=-1`, so every new player would get that. A speed the player chooses is kept (`first_settings` in `port/screen.m`).
+
 ## Found and fixed
 
 - **A new family was not accepted.** The runtime could not list a folder that only the player's files have (`Save`).
 - **Time stood still after loading a city** when the game started in 1024x768. The game stops its clock while the map scrolls, and it took everything beyond 640x480 for the screen's edge: Windows announces a new screen size (`WM_DISPLAYCHANGE`), the runtime didn't.
-- **The city ran far too fast** (found by playing). At the 100% speed setting, which GOG's settings file asks for, the game takes a step on every turn of its loop, held back only by a slow PC: 444 steps a second here. Such turns now last at least 16 ms (`TURN` in `port/screen.m`), and so do those that scroll the map.
+- **The city ran far too fast** (found by playing). At the 100% speed setting the game takes a step on every turn of its loop, held back only by a slow PC: 444 steps a second here. Such turns now last at least 16 ms (`TURN` in `port/screen.m`), and so do those that scroll the map.
 - **Letters typed at once were lost.** Only in our tests; they now type one letter at a time.
 
 ## Not checked yet

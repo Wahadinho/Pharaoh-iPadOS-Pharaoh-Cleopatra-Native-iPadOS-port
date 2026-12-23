@@ -83,6 +83,7 @@ int main(int argc, char **argv) {
     const char *user = getenv("PORT_USER") ?: "work/port/user"; mkdir(user, 0755); char full[1024], cwd[1024], args[500] = "\"C:\\game\\Pharaoh.exe\"";
     if (!realpath(user, full) || !realpath("original/game", cwd)) hle_fatal("no original/game, or no %s", user);
     hle_set_drive('c', "original"); hle_set_overlay("original", full);
+    char inf[1100]; snprintf(inf, sizeof inf, "%s/game/Pharaoh.inf", full); port_new_player = access(inf, F_OK) != 0;
     for (int i = 1; i < argc; i++) strlcat(args, " ", sizeof args), strlcat(args, argv[i], sizeof args);
     hle_set_command_line(args); hle_set_pump_hook(port_screen_pump); hle_on_exit = on_exit_; hle_mark_main_thread();
     mach_enter();

@@ -23,6 +23,7 @@ void port_backtrace(void);
 // screen.m: the window, the picture and the input
 void port_screen_start(void);                           // before the game runs
 uint32_t hle_ticks_ms(void);
+extern int port_new_player;                          // no settings saved yet
 void port_screen_pump(void);                            // the message queue is empty: Mac events in, a changed picture out
 int  port_screen_png(const char *path);                 // the game's picture now; 1 if written
 void port_screen_quit(void);                            // ask the game to close
