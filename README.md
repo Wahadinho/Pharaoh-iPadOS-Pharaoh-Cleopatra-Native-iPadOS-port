@@ -2,7 +2,9 @@
 
 Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for Macs with Apple silicon. An installer makes the app on your Mac from **your own copy of the game**. This repository and the installer contain none of the game's files.
 
-![A finished obelisk between statues and gardens, next to a small village](docs/city.jpg)
+![Three pyramids with statues and gardens around them, a palace, farms and a harbour on the river](docs/city.jpg)
+
+*A city in the port. It was made with scripts, which placed the pyramids already finished.*
 
 ## What you need
 
@@ -12,7 +14,7 @@ Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for
 
 ## Install
 
-1. Download `Pharaoh Installer.zip` from [the releases](https://github.com/ostoich/pharaoh-mac/releases/latest) and open it.
+1. Download `Pharaoh.Installer.zip` from [the releases](https://github.com/ostoich/pharaoh-mac/releases/latest) and open it.
 2. Open the installer.
 3. If Apple's window about command line tools appears, choose Install there. Then choose your copy of the game.
 
