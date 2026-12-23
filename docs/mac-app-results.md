@@ -27,6 +27,7 @@ On an M4 Max, with macOS 27, behind the other windows, with empty home folders:
 | A new player in that app, at 1728x1117 | New family, first mission, the city shows; the app itself did not change |
 | The app with the project's folder closed to it | Works: it needs nothing outside itself |
 | A city of 142,000 people in the app | Loads, and saves under a new name |
+| The installer used by hand | App ready; its game files are the same as in `original/game`, its code the same as in the installed app, and the installer removed its work folder |
 | Opened as Finder does | Starts, and writes its log and settings to the right places |
 | Update of an app that is there | 78 seconds; program replaced, all saves and settings unchanged |
 | `build.sh` from the installer, with a disk image that holds the setup program, stopped in the middle | Nothing kept running, the image was closed, and the second start went on from there |
@@ -38,7 +39,6 @@ On an M4 Max, with macOS 27, behind the other windows, with empty home folders:
 ## Not checked
 
 - A Mac without Apple's command line tools, another Mac than this one, and macOS before 26, which the installer asks for.
-- The installer in a user's hands: choosing the game in the file window, and dropping it on the window.
 - "Show Saved Games in Finder" and the message after a crash (its script compiles).
 
 ## Before anyone else gets the installer
