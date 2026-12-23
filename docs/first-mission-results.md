@@ -57,13 +57,12 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 
 - Full screen, and a trackpad or mouse in a player's hands. The tests send clicks and keys through the same path, but nobody has played.
 - Speech and the single sounds of buildings. Only music and film sound were compared.
-- Big cities, later missions, battles, monuments, the Mission Editor beyond its first list, Cleopatra's missions.
-- Long sessions. The longest run was about four and a half minutes.
+- Later missions, battles, monuments, the Mission Editor beyond its first list, Cleopatra's missions.
+- Long sessions. The longest run was about four and a half minutes; three big cities ran three minutes each ([test-cities.md](test-cities.md)).
 - The speed next to the original game on a PC. The 16 ms at 100% are our choice, but Julius, the open-source rebuild of Caesar III, has the same table and the same 16 ms (`src/game/speed.c`). A game month is 816 steps (Akhenaten's `simulation_time.cpp`). In a recording of real play at 100% it took 13.55 seconds, which is 60 steps a second; newcomers walked 4 tiles a second. At 80% a month takes 30 seconds. Akhenaten, the rebuild of Pharaoh, starts at 80%.
 
 ## Next
 
-1. Load the big cities from [test-cities.md](test-cities.md); measure loading and speed.
-2. Full screen and larger screens than 1024x768.
-3. Trackpad controls.
-4. A Mac app that asks for the player's own copy of the game.
+1. Full screen and larger screens than 1024x768.
+2. Trackpad controls.
+3. A Mac app that asks for the player's own copy of the game.

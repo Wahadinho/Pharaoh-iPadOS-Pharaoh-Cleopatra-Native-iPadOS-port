@@ -1,6 +1,6 @@
 # Test cities and scenarios
 
-From [Pharaoh Heaven's downloads](https://pharaoh.heavengames.com/downloads/), looked through on 23 December 2026: all 1,035 completed cities listed there, by the population their pages give. Nothing has been downloaded yet. The files stay in `work/cities`, private: they belong to their authors.
+From [Pharaoh Heaven's downloads](https://pharaoh.heavengames.com/downloads/), looked through on 23 December 2026: all 1,035 completed cities listed there, by the population their pages give. The first three big cities have been downloaded and tested. The files stay in `work/cities`, private: they belong to their authors.
 
 ## Big cities, for loading and speed
 
@@ -15,6 +15,23 @@ From [Pharaoh Heaven's downloads](https://pharaoh.heavengames.com/downloads/), l
 | [Atlantis](https://pharaoh.heavengames.com/downloads/showfile.php?fileid=1412) | 40,000 | 457 KB | Canals and heavy ship traffic |
 
 The populations are the authors' own figures.
+
+### Results, 23 December 2026
+
+At 1024x768, silent, with several games running at once. No city needed a fix.
+
+| Check | 141k city | HUGE city | 120KIII |
+|---|---|---|---|
+| People after loading | 142,135 | 135,266 | 119,993 |
+| Steps a second at 90% (the game's table: 45.5) | 43.9 | 43.8 | 43.9 |
+| Steps a second at 100% (our limit: 62.5) | not clean: a message paused the city | 59.9 | 59.8 |
+| Processor at 90%, of one core | 11% | 10% | 6% |
+| Processor over three minutes at 100% | 13% | 14% | 8% |
+| Memory | 169 MB | 168 MB | 168 MB |
+| Saved under a new name, loaded again after a restart | yes | yes | yes |
+| Three minutes at 100%, into the next year | no fault | no fault | no fault |
+
+The 141k city was on screen and running within 0.2 seconds of the click; the others' loading was not timed. While the map scrolls it makes 38 turns a second, and the city stands still: the game does that itself.
 
 ## Scenarios
 

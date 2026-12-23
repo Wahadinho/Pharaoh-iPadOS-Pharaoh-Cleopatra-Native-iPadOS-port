@@ -2,7 +2,7 @@
 
 Goal: run Pharaoh Gold (Pharaoh + Cleopatra, GOG release) natively on the Mac by static recompilation: translate the x86 code in `Pharaoh.exe` to C with pcrecomp, then compile it against our own Mac host code.
 
-State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded. Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
+State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded, and cities of 120,000 to 142,000 people run at full speed. Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
 
 ## Layout
 
