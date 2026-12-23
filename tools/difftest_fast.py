@@ -6,10 +6,14 @@ root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); D = os.pa
 s = open(os.path.join(D, 'difftest.py')).read()
 def sub(a, b, n=1):
     global s; assert s.count(a) >= 1, a; s = s.replace(a, b) if n == 0 else s.replace(a, b, n)
+WIDE = open(os.path.join(root, 'port/wide.py')).read().split("HEAD = MARK + r'''")[1].split("'''")[0].replace('%', '%%')      # what the lines changed for the large screen use; at 1024 x 768 they must do as the original
 i = s.index("FN_BODY_C = r'''"); head, s = s[:i], s[i:]
 sub('#include "recomp_types.h"\n%(funcs_h)s\nuint32_t g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi, g_ebp;\ndouble   g_st[8];', '''#include "recomp_types.h"
 %(funcs_h)s
-struct recomp_machine g_machine;
+#include <string.h>
+#define RECOMP_MEM_BASE g_mem_base
+extern ptrdiff_t g_mem_base;
+''' + WIDE + '''struct recomp_machine g_machine;
 double g_st[8], g_stbuf[X87_RING], *g_stp = g_stbuf + X87_RING / 2; int64_t g_sti64buf[X87_RING], *g_sti64p = g_sti64buf + X87_RING / 2;
 void recomp_x87_recentre(void) { __builtin_trap(); }
 void recomp_eh_push(recomp_ehframe_t *f) { (void)f; }    /* frames matter only when something is thrown */

@@ -7,4 +7,5 @@ set -e; cd "$(dirname $0)/.."; mkdir -p work/lift work/host
 echo '[5643085]' > work/lift/seeds.json
 work/venv/bin/python tools/disasm.py original/game/Pharaoh.exe --seed-functions work/lift/seeds.json -o work/lift/functions.json > work/lift/disasm.log 2>&1; tail -3 work/lift/disasm.log
 work/venv/bin/python tools/run_lift.py original/game/Pharaoh.exe work/lift/functions.json work/lift/gen2 > work/lift/lift.log 2>&1; grep entries: work/lift/lift.log
+python3 port/wide.py work/lift/gen2
 port/lift_cc.sh work/lift/gen2 work/lift/obj2; tools/host/build.sh; tools/host/run.sh

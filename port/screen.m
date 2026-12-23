@@ -3,8 +3,8 @@
 //
 // For tests: INPUT="seconds verb arguments; ..." plays input, counted from the first picture, and ignores the real mouse and keyboard:
 //   (INPUT=@file reads them from a file that may grow while the game runs: tools/drive.sh)
-//   move x y | click x y | rclick x y | down x y | up x y | key code [shift] [control] | type text | shot file.png | quit
-//   size w h: the window, in points | press x y, presskey code: a click on that point of the picture and a Mac key code, as events from AppKit, like a player's
+//   move x y | click x y | rclick x y | down x y | up x y | key code [shift] [control] | type text | shot file.png | window file.png (the Mac window as it looks) | quit
+//   full 1 | full 0: full screen or not | size w h: the window, in points | press x y, presskey code: a click on that point of the picture and a Mac key code, as events from AppKit, like a player's
 // PEEK=6059E4,E38DCC logs those game variables (hexadecimal addresses) with every picture saved.
 // POKE=E38E6C=70,... sets game variables (address in hexadecimal, value in decimal) at the script's "poke". SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
 #import <AppKit/AppKit.h>
@@ -15,48 +15,110 @@
 #include <unistd.h>
 #include "port.h"
 #include "keys.inc"
+#define G32(a) (*(volatile int32_t *)(RECOMP_MEM_BASE + (a)))
+#define G8(a) (*(volatile uint8_t *)(RECOMP_MEM_BASE + (a)))
 @interface GameView : NSView @end
 @implementation GameView
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 @end
+@interface GameWindow : NSWindow @end
+@implementation GameWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return YES; }
+- (NSRect)constrainFrameRect:(NSRect)r toScreen:(NSScreen *)s { return self.styleMask & NSWindowStyleMaskTitled ? [super constrainFrameRect:r toScreen:s] : r; }      // full screen reaches under the menu bar and beside the camera
+@end
 @interface GameDelegate : NSObject <NSWindowDelegate, NSApplicationDelegate> @end
-static NSWindow *win; static GameView *view; static CALayer *pic; static GameDelegate *delegate; static int closing, pw, ph;      // pw, ph: the picture's size
+static void full_screen(int on); static void full_front(void);
+static NSWindow *win; static GameView *view; static CALayer *pic, *back; static GameDelegate *delegate; static int closing, full, pw, ph;      // pw, ph: the picture's size
+static int cx, cy, cw, ch;                       // the part of the picture that is shown: all of it, or the painting or film in its middle
 @implementation GameDelegate
 - (BOOL)windowShouldClose:(id)s { closing = 1; return NO; }
+- (BOOL)windowShouldZoom:(NSWindow *)w toFrame:(NSRect)r { full_screen(1); return NO; }
+- (void)switchFullScreen:(id)s { full_screen(!full); [NSUserDefaults.standardUserDefaults setBool:!full forKey:@"Windowed"]; }
+- (BOOL)validateMenuItem:(NSMenuItem *)i { if (i.action == @selector(switchFullScreen:)) i.title = full ? @"Exit Full Screen" : @"Enter Full Screen"; return YES; }
+- (void)applicationDidBecomeActive:(NSNotification *)n { full_front(); }
+- (void)applicationDidResignActive:(NSNotification *)n { full_front(); }
+- (void)applicationDidChangeScreenParameters:(NSNotification *)n { if (full) [win setFrame:(win.screen ?: NSScreen.mainScreen).frame display:YES]; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)a { closing = 1; return NSTerminateCancel; }
 @end
 void port_screen_quit(void) { closing = 1; }
+// The game's largest size, 1024x768 in 1999, is the Mac's whole screen, so that in full screen a pixel of the game is a point (port/wide.py). SCREEN=1024x768 asks for another.
+// At most 2560x1600: beyond it the picture is enlarged.
+int port_w = 1024, port_h = 768, port_large = 1;
+static void largest(void) {
+    NSSize s = NSScreen.mainScreen.frame.size; double w = s.width, h = s.height; const char *e = getenv("SCREEN"); if (e) sscanf(e, "%lfx%lf", &w, &h);
+    double f = fmin(1, fmin(2560 / w, 1600 / h)); w = floor(w * f / 2) * 2, h = floor(h * f); if (w >= 1024 && h >= 768) port_w = (int)w, port_h = (int)h;
+}
 void port_screen_start(void) { @autoreleasepool {
     [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; delegate = [GameDelegate new]; NSApp.delegate = delegate;
     NSMenu *bar = [NSMenu new], *m = [NSMenu new], *v = [[NSMenu alloc] initWithTitle:@"View"]; [m addItemWithTitle:@"Quit Pharaoh" action:@selector(terminate:) keyEquivalent:@"q"]; [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = m;
-    [v addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand; [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = v;
-    NSApp.mainMenu = bar; [NSApp finishLaunching];
+    [v addItemWithTitle:@"Enter Full Screen" action:@selector(switchFullScreen:) keyEquivalent:@"f"].keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand; [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = v;
+    NSApp.mainMenu = bar; [NSApp finishLaunching]; largest(); port_log("largest size %d x %d", port_w, port_h);
 } }
 // DirectDraw asks for the display's size, to offer it as a mode: the screen in points. No screen has a mode the game does not know.
 int hle_screen_desktop(int *w, int *h) { NSSize s = NSScreen.mainScreen.frame.size; *w = (int)s.width, *h = (int)s.height; return 1; }
 
 // ---- the picture
-static CGRect place(void) {                    // where the picture lies in the view: as large as fits, keeping its shape
-    NSSize s = view.bounds.size; double f = fmin(s.width / pw, s.height / ph); return CGRectMake((s.width - pw * f) / 2, (s.height - ph * f) / 2, pw * f, ph * f);
+static CGRect place(void) {                    // where the shown part lies in the view: as large as fits, keeping its shape
+    NSSize s = view.bounds.size; double f = fmin(s.width / cw, s.height / ch); return CGRectMake((s.width - cw * f) / 2, (s.height - ch * f) / 2, cw * f, ch * f);
 }
 static void lay_out(void) {
-    CGRect r = place(); double k = r.size.width / pw * win.backingScaleFactor; pic.frame = r; pic.contentsScale = 1; pic.magnificationFilter = fabs(k - round(k)) < 0.001 ? kCAFilterNearest : kCAFilterLinear;      // whole multiples stay sharp
+    CGRect r = place(); double k = r.size.width / cw * win.backingScaleFactor; pic.frame = r; pic.contentsRect = CGRectMake((double)cx / pw, (double)cy / ph, (double)cw / pw, (double)ch / ph);
+    pic.contentsScale = 1; pic.magnificationFilter = fabs(k - round(k)) < 0.001 ? kCAFilterNearest : kCAFilterLinear;      // whole multiples stay sharp
+    back.frame = view.bounds; back.hidden = r.origin.x < 1 && r.origin.y < 1;
+}
+// Paintings are 1024x768 or 640x480 and films 560x333, in the middle of a black screen. Then only they are shown, as large as fits.
+static int black(const uint8_t *px, int pitch, int bpp, int x, int y, int w, int h) {
+    size_t n = (size_t)w * (size_t)bpp / 8; for (int j = y; j < y + h; j++) { const uint8_t *p = px + (size_t)j * (size_t)pitch + (size_t)x * (size_t)bpp / 8; if (n && (p[0] || memcmp(p, p + 1, n - 1))) return 0; } return 1;
+}
+static int around(const uint8_t *px, int pitch, int bpp, int W, int H, const int *r) {      // black all around a rectangle?
+    int x = r[0], y = r[1], w = r[2], h = r[3]; return x >= 0 && y >= 0 && black(px, pitch, bpp, 0, 0, W, y) && black(px, pitch, bpp, 0, y, x, h) && black(px, pitch, bpp, x + w, y, W - w - x, h) && black(px, pitch, bpp, 0, y + h, W, H - h - y);
+}
+static void choose_part(const uint8_t *px, int pitch, int bpp, int W, int H) {
+    int mw = G32(0xE38DB0), mh = G32(0xE38DAC); if (W == port_w && mw == 1230 && mh < H) { cx = cy = 0, cw = mw, ch = mh; return; }       // the world map's page (port/wide.py)
+    static int was_w, was_h; int x = (W - 640) / 2, y = (H - 480) / 2, all[4] = { 0, 0, W, H }, *r = all;
+    int part[3][4] = { { x + 40, y + 73, 560, 333 }, { x, y, 640, 480 }, { (W - 1024) / 2, (H - 768) / 2, 1024, 768 } };        // film, small painting, large painting
+    for (int i = 0; i < 3; i++) if ((W > part[i][2] || H > part[i][3]) && around(px, pitch, bpp, W, H, part[i])) { r = part[i]; break; }
+    if (r != all && was_w == W && was_h == H && cw < W && black(px, pitch, bpp, r[0], r[1], r[2], r[3])) return;       // all black, between two pictures: as before
+    was_w = W, was_h = H, cx = r[0], cy = r[1], cw = r[2], ch = r[3];
+}
+// What the shown part leaves free is filled with a very coarse, darker copy of it, which Core Animation smooths.
+static void backdrop(const uint32_t *px, size_t pitch) {
+    enum { N = 24, M = 15 }; static uint32_t o[N * M]; double f = fmin((double)cw / N, (double)ch / M);
+    for (int j = 0; j < M; j++) for (int i = 0; i < N; i++) {
+        uint32_t r = 0, g = 0, b = 0, n = 0; int x0 = cx + (int)(cw / 2.0 + (i - N / 2.0) * f), y0 = cy + (int)(ch / 2.0 + (j - M / 2.0) * f);
+        for (int y = 0; y < (int)f; y += 4) for (int x = 0; x < (int)f; x += 4) { uint32_t c = *(const uint32_t *)((const uint8_t *)px + (size_t)(y0 + y) * pitch + (size_t)(x0 + x) * 4); r += c >> 16 & 255, g += c >> 8 & 255, b += c & 255, n++; }
+        if (n) o[j * N + i] = 0xFF000000u | (r * 2 / 5 / n) << 16 | (g * 2 / 5 / n) << 8 | (b * 2 / 5 / n);
+    }
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c = CGBitmapContextCreate(o, N, M, 8, N * 4, cs, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+    CGImageRef m = CGBitmapContextCreateImage(c); back.contents = (__bridge id)m; CGImageRelease(m); CGContextRelease(c); CGColorSpaceRelease(cs);
 }
 static int tests(void) { return getenv("INPUT") || getenv("SHOTS"); }
+// Full screen is a window without a frame over the whole screen: the system's own leaves the strip beside the camera black.
+static void full_front(void) {                 // another program's windows must be able to come before it
+    int on = full && NSApp.active; win.level = on ? NSMainMenuWindowLevel + 1 : NSNormalWindowLevel; NSApp.presentationOptions = on ? NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar : NSApplicationPresentationDefault;
+}
+static void window_size(void) {
+    NSScreen *s = win.screen ?: NSScreen.mainScreen; if (full) { win.contentResizeIncrements = NSMakeSize(1, 1); [win setFrame:s.frame display:YES]; return; }
+    NSRect on = s.visibleFrame; win.contentAspectRatio = NSMakeSize(pw, ph); NSSize most = [NSWindow contentRectForFrameRect:on styleMask:win.styleMask].size; double f = fmin(1, fmin(most.width / pw, most.height / ph));      // the picture's own size in points, or as much of it as the screen takes
+    [win setContentSize:NSMakeSize(round(pw * f), round(ph * f))]; NSRect r = win.frame; [win setFrameOrigin:NSMakePoint(round(NSMidX(on) - r.size.width / 2), round(NSMidY(on) - r.size.height / 2))];
+}
+#define FRAMED (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)
+static void full_screen(int on) {
+    if (!win || on == full) return; full = on; win.styleMask = on ? NSWindowStyleMaskBorderless : FRAMED; win.title = @"Pharaoh"; window_size(); full_front(); [win makeFirstResponder:view]; if (NSApp.active) [win makeKeyAndOrderFront:nil];
+    port_log("full screen %d, view %.0f x %.0f points", on, view.bounds.size.width, view.bounds.size.height);
+}
 static void open_window(int w, int h) {
-    int fresh = !win; pw = w, ph = h; NSRect on = (win.screen ?: NSScreen.mainScreen).visibleFrame;
+    int fresh = !win; pw = w, ph = h;
     if (fresh) {
-        win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, w, h) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
-        win.delegate = delegate; win.title = @"Pharaoh"; win.releasedWhenClosed = NO; win.acceptsMouseMovedEvents = YES; win.backgroundColor = NSColor.blackColor; win.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
-        view = [[GameView alloc] initWithFrame:NSMakeRect(0, 0, w, h)]; view.wantsLayer = YES; view.layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack); pic = [CALayer new]; pic.opaque = YES; [view.layer addSublayer:pic]; win.contentView = view; [win makeFirstResponder:view];
+        win = [[GameWindow alloc] initWithContentRect:NSMakeRect(0, 0, w, h) styleMask:FRAMED backing:NSBackingStoreBuffered defer:NO];
+        win.animationBehavior = NSWindowAnimationBehaviorNone; win.delegate = delegate; win.title = @"Pharaoh"; win.releasedWhenClosed = NO; win.acceptsMouseMovedEvents = YES; win.backgroundColor = NSColor.blackColor; win.collectionBehavior = NSWindowCollectionBehaviorFullScreenNone;
+        view = [[GameView alloc] initWithFrame:NSMakeRect(0, 0, w, h)]; view.wantsLayer = YES; view.layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack); back = [CALayer new]; back.contentsGravity = kCAGravityResizeAspectFill; back.masksToBounds = YES; [view.layer addSublayer:back]; pic = [CALayer new]; pic.opaque = YES; [view.layer addSublayer:pic]; win.contentView = view; [win makeFirstResponder:view];
     }
-    if (!(win.styleMask & NSWindowStyleMaskFullScreen)) {       // the picture's own size in points, or as much of it as the screen takes
-        win.contentAspectRatio = NSMakeSize(w, h); NSSize most = [NSWindow contentRectForFrameRect:on styleMask:win.styleMask].size; double f = fmin(1, fmin(most.width / w, most.height / h));
-        [win setContentSize:NSMakeSize(round(w * f), round(h * f))]; NSRect r = win.frame; [win setFrameOrigin:NSMakePoint(round(NSMidX(on) - r.size.width / 2), round(NSMidY(on) - r.size.height / 2))];
-    }
-    if (fresh) { if (getenv("BEHIND")) [win orderBack:nil]; else if (tests()) [win orderFrontRegardless]; else { [win makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; } }
+    window_size();
+    if (fresh) { if (getenv("BEHIND")) [win orderBack:nil]; else if (tests()) [win orderFrontRegardless]; else { [win makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES]; full_screen(![NSUserDefaults.standardUserDefaults boolForKey:@"Windowed"]); } }
     port_log("picture %d x %d, window %.0f x %.0f points, number %ld", w, h, view.bounds.size.width, view.bounds.size.height, (long)win.windowNumber);
 }
 static void convert(const uint8_t *s, int pitch, int bpp, const uint32_t *pal, uint8_t *d, size_t dp, int w, int h) {     // to BGRA
@@ -80,7 +142,8 @@ static void present(void) {
     @autoreleasepool {
         [CATransaction begin]; [CATransaction setDisableActions:YES]; static IOSurfaceRef S[3]; static int at, sw, sh; if (!win || w != pw || h != ph) open_window(w, h);
         if (sw != w || sh != h) { sw = w, sh = h; for (int i = 0; i < 3; i++) { if (S[i]) CFRelease(S[i]); S[i] = IOSurfaceCreate((__bridge CFDictionaryRef)@{ (id)kIOSurfaceWidth: @(w), (id)kIOSurfaceHeight: @(h), (id)kIOSurfaceBytesPerElement: @4, (id)kIOSurfacePixelFormat: @((uint32_t)'BGRA') }); } }
-        at = (at + 1) % 3; IOSurfaceLock(S[at], 0, NULL); convert(px, pitch, bpp, pal, IOSurfaceGetBaseAddress(S[at]), IOSurfaceGetBytesPerRow(S[at]), w, h); IOSurfaceUnlock(S[at], 0, NULL);
+        at = (at + 1) % 3; IOSurfaceLock(S[at], 0, NULL); convert(px, pitch, bpp, pal, IOSurfaceGetBaseAddress(S[at]), IOSurfaceGetBytesPerRow(S[at]), w, h); choose_part(px, pitch, bpp, w, h);
+        CGRect r = place(); if (r.origin.x >= 1 || r.origin.y >= 1) backdrop(IOSurfaceGetBaseAddress(S[at]), IOSurfaceGetBytesPerRow(S[at])); IOSurfaceUnlock(S[at], 0, NULL);
         pic.contents = (__bridge id)S[at]; lay_out(); [CATransaction commit]; [CATransaction flush];
     }
     shown = seq, shown_at = now, frames++; if (!first_at) first_at = now;
@@ -98,7 +161,7 @@ int port_screen_png(const char *path) { @autoreleasepool {
 
 // ---- the pointer: the game's own cursors, at the picture's scale
 static void cursor(void) {
-    static uint32_t was = ~0u; static double scale_was; static int hidden; uint32_t h = hle_current_cursor(); double k = win ? place().size.width / pw : 1; int hide = !hle_cursor_shown();
+    static uint32_t was = ~0u; static double scale_was; static int hidden; uint32_t h = hle_current_cursor(); double k = win && cw ? place().size.width / cw : 1; int hide = !hle_cursor_shown();
     if (hide != hidden) hidden = hide, hide ? [NSCursor hide] : [NSCursor unhide];
     if (h == was && k == scale_was) return; was = h, scale_was = k; const hle_cursor_image_t *c = hle_cursor_image(h); if (!c) { [NSCursor.arrowCursor set]; return; }
     NSBitmapImageRep *r = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:128 pixelsHigh:128 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:512 bitsPerPixel:32]; uint32_t *o = (uint32_t *)r.bitmapData;
@@ -108,8 +171,8 @@ static void cursor(void) {
 
 // ---- input
 static int where(NSEvent *e, int *x, int *y) {           // a point of the picture; 1 if it is inside
-    if (!win) return 0; NSPoint p = [view convertPoint:e.locationInWindow fromView:nil]; CGRect r = place(); double X = floor((p.x - r.origin.x) * pw / r.size.width), Y = floor((p.y - r.origin.y) * ph / r.size.height);
-    int in = X >= 0 && Y >= 0 && X < pw && Y < ph; *x = (int)fmin(fmax(X, 0), pw - 1), *y = (int)fmin(fmax(Y, 0), ph - 1); return in;       // in full screen the edges scroll the map, so a pointer beside the picture counts as on its edge
+    if (!win) return 0; NSPoint p = [view convertPoint:e.locationInWindow fromView:nil]; CGRect r = place(); double X = floor((p.x - r.origin.x) * cw / r.size.width), Y = floor((p.y - r.origin.y) * ch / r.size.height);
+    int in = X >= 0 && Y >= 0 && X < cw && Y < ch; *x = cx + (int)fmin(fmax(X, 0), cw - 1), *y = cy + (int)fmin(fmax(Y, 0), ch - 1); return in;       // in full screen the edges scroll the map, so a pointer beside the picture counts as on its edge
 }
 static void key(int down, uint32_t vk) { if (vk) hle_input_key(down, vk, SC[vk]); }
 static void modifiers(NSEventModifierFlags now) {
@@ -128,8 +191,17 @@ static void scripted(const char *s) {
     port_log("input at %.1f s: %s %s (%u pictures shown)", now, w, arg, frames);
     if (!strcmp(w, "shot")) port_screen_png(arg); else if (!strcmp(w, "quit")) closing = 1;
     else if (!strcmp(w, "poke")) { for (const char *c = getenv("POKE"); c && *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (*e != '=') break; *(int32_t *)(RECOMP_MEM_BASE + v) = (int32_t)strtol(e + 1, &e, 10); c = e; } }
+    else if (!strcmp(w, "full")) full_screen(atoi(arg));
+    else if (!strcmp(w, "window")) @autoreleasepool {       // macOS lets no program photograph a window unasked, so the layers are drawn here as they lie
+        NSSize z = view.bounds.size; CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c = CGBitmapContextCreate(NULL, (size_t)z.width, (size_t)z.height, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+        if (!back.hidden && back.contents) { CGImageRef b = (__bridge CGImageRef)back.contents; double f = fmax(z.width / CGImageGetWidth(b), z.height / CGImageGetHeight(b)), W = f * CGImageGetWidth(b), H = f * CGImageGetHeight(b); CGContextDrawImage(c, CGRectMake((z.width - W) / 2, (z.height - H) / 2, W, H), b); }
+        IOSurfaceRef S = (__bridge IOSurfaceRef)pic.contents; IOSurfaceLock(S, kIOSurfaceLockReadOnly, NULL); CGContextRef t = CGBitmapContextCreate(IOSurfaceGetBaseAddress(S), IOSurfaceGetWidth(S), IOSurfaceGetHeight(S), 8, IOSurfaceGetBytesPerRow(S), cs, (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
+        CGImageRef m = CGBitmapContextCreateImage(t), p = CGImageCreateWithImageInRect(m, CGRectMake(pic.contentsRect.origin.x * pw, pic.contentsRect.origin.y * ph, pic.contentsRect.size.width * pw, pic.contentsRect.size.height * ph)); CGRect r = pic.frame; r.origin.y = z.height - r.origin.y - r.size.height; CGContextDrawImage(c, r, p);
+        IOSurfaceUnlock(S, kIOSurfaceLockReadOnly, NULL); CGImageRef o = CGBitmapContextCreateImage(c); [[[[NSBitmapImageRep alloc] initWithCGImage:o] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(port_path(arg)) atomically:YES];
+        port_log("window picture: page %d, %s, shown part %d x %d at %d,%d, on %.0f x %.0f", G8(0xE38DDA), arg, cw, ch, cx, cy, pic.frame.size.width, pic.frame.size.height); CGImageRelease(o); CGImageRelease(p); CGImageRelease(m); CGContextRelease(t); CGContextRelease(c); CGColorSpaceRelease(cs);
+    }
     else if (!strcmp(w, "size")) { int W = 0, H = 0; if (sscanf(arg, "%d %d", &W, &H) == 2 && win) [win setContentSize:NSMakeSize(W, H)]; }
-    else if (!strcmp(w, "press")) { double X = 0, Y = 0; sscanf(arg, "%lf %lf", &X, &Y); CGRect r = place(); NSPoint q = [view convertPoint:NSMakePoint(r.origin.x + (X + 0.5) * r.size.width / pw, r.origin.y + (Y + 0.5) * r.size.height / ph) toView:nil]; real = now + 1;
+    else if (!strcmp(w, "press")) { double X = 0, Y = 0; sscanf(arg, "%lf %lf", &X, &Y); CGRect r = place(); NSPoint q = [view convertPoint:NSMakePoint(r.origin.x + (X - cx + 0.5) * r.size.width / cw, r.origin.y + (Y - cy + 0.5) * r.size.height / ch) toView:nil]; real = now + 1;
         static const NSEventType T[] = { NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp }; for (int i = 0; i < 3; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent mouseEventWithType:T[i] location:q modifierFlags:0 timestamp:0 windowNumber:win.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0] atStart:NO]; }); }
     else if (!strcmp(w, "presskey")) { real = now + 1; unsigned short c = (unsigned short)atoi(arg); for (int i = 0; i < 2; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:c] atStart:NO]; }); }
     else if (!strcmp(w, "key")) { x = atoi(arg); key(1, (uint32_t)x); up = -x, up_at = now + 0.1; }
@@ -138,8 +210,6 @@ static void scripted(const char *s) {
 }
 // The game never waits: between two steps of its clocks it draws the same picture again and again, unseen. So sleep until the next step is due, or an event comes.
 // Its clocks (all in ms): a picture every 50, a step of the city by the speed setting, a step of the scrolling map by the scroll setting.
-#define G32(a) (*(volatile int32_t *)(RECOMP_MEM_BASE + (a)))
-#define G8(a) (*(volatile uint8_t *)(RECOMP_MEM_BASE + (a)))
 // At 100% the city and the map may step on every turn of the game's loop: in 1999 the PC's own slowness was the limit. TURN is ours, in seconds, also for every page but the city (1): at most 62 steps a second (at 90% the game's own table makes 45).
 #define TURN 0.016
 static void rest(double left) {
@@ -158,7 +228,12 @@ static void rest(double left) {
 // A new player starts at the game's own normal speed, 90% and 70% for scrolling. Left alone, the game takes a PC with 23 MB of memory or less for a slow one and starts that at 100%,
 // and GOG's Pharaoh.ini gives the size as RAM=-1. Whoever has a settings file keeps what is in it.
 int port_new_player;                                  // port/main.m
-static void first_settings(void) { if (port_new_player && G32(0xE38E6C)) port_new_player = 0, G32(0xE38E6C) = 90, G32(0xE38E70) = 70; }
+static void size_name(void) {                  // the third size's name in Display settings, once the game has read its texts
+    static int done; static const char was[] = "1024 x 768 resolution", now[] = "Fill the whole screen"; uint32_t t = (uint32_t)G32(0xE36C70); if (done || port_w == 1024 || !frames || !t) return;
+    done = 1; char *p = (char *)RECOMP_MEM_BASE + t + 30712; int ok = !memcmp(p, was, sizeof was - 1); if (ok) memcpy(p, now, sizeof now - 1); port_log("size name %s", ok ? "changed" : "NOT FOUND");      // same length; other languages keep theirs
+}
+static void first_settings(void) {
+    size_name(); if (port_new_player && G32(0xE38E6C)) port_new_player = 0, G32(0xE38E6C) = 90, G32(0xE38E70) = 70; }
 void port_screen_pump(void) {
     if (!pthread_main_np()) return; first_settings(); present(); static double last, left; double now = port_seconds();
     rest(left); now = port_seconds();
@@ -171,10 +246,10 @@ void port_screen_pump(void) {
             NSEventType ty = e.type; int x, y, own = e.type == NSEventTypeAppKitDefined || e.type == NSEventTypeSystemDefined; if (script && !own && port_seconds() - first_at > real) continue;
             int mine = win && (e.window == win || (!e.window && ty == NSEventTypeMouseMoved)), in = !own && mine && where(e, &x, &y);
             switch (ty) {
-            case NSEventTypeMouseMoved: case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged: if (mine && (in || ty != NSEventTypeMouseMoved || win.styleMask & NSWindowStyleMaskFullScreen)) hle_input_mouse(0x200, x, y); break;
-            case NSEventTypeLeftMouseDown: if (in) hle_input_mouse(0x201, x, y); break;
+            case NSEventTypeMouseMoved: case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged: if (mine && (in || ty != NSEventTypeMouseMoved || full)) hle_input_mouse(0x200, x, y); break;
+            case NSEventTypeLeftMouseDown: if (in || (mine && full)) hle_input_mouse(0x201, x, y); break;
             case NSEventTypeLeftMouseUp: if (mine) hle_input_mouse(0x202, x, y); break;
-            case NSEventTypeRightMouseDown: if (in) hle_input_mouse(0x204, x, y); break;
+            case NSEventTypeRightMouseDown: if (in || (mine && full)) hle_input_mouse(0x204, x, y); break;
             case NSEventTypeRightMouseUp: if (mine) hle_input_mouse(0x205, x, y); break;
             case NSEventTypeKeyDown: case NSEventTypeKeyUp: if (e.modifierFlags & NSEventModifierFlagCommand) break; key(ty == NSEventTypeKeyDown, e.keyCode < 128 ? VK[e.keyCode] : 0); continue;       // not to AppKit: it would beep
             case NSEventTypeFlagsChanged: modifiers(e.modifierFlags); break;
@@ -186,7 +261,7 @@ void port_screen_pump(void) {
         const char *shots = getenv("SHOTS"), *c = shots ? strrchr(shots, ':') : NULL; static int k; if (c && first_at && now - first_at >= k * atof(c + 1)) { char f[600]; snprintf(f, sizeof f, "%.*s/%03d.png", (int)(c - shots), shots, k++); port_screen_png(f); }
     }
     left = port_seconds();
-    if (closing) { closing = 0; uint32_t h = hle_first_hwnd(); port_log("closing"); if (h) hle_post_message(h, 0x10, 0, 0); else hle_exit(0); }
+    if (closing) { static double asked; int again = asked && port_seconds() - asked > 1; asked = port_seconds(); closing = 0; uint32_t h = hle_first_hwnd(); port_log(again ? "closing, asked again" : "closing"); if (h && !again) hle_post_message(h, 0x10, 0, 0); else hle_exit(0); }
 }
 __attribute__((constructor)) static void hook(void) { hle_dd_primary_hook = present; }
 

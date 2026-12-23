@@ -55,7 +55,7 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 
 ## Not checked yet
 
-- Full screen, and a trackpad or mouse in a player's hands. The tests send clicks and keys through the same path, but nobody has played.
+- A trackpad or mouse in a player's hands. The tests send clicks and keys through the same path, but nobody has played.
 - Speech and the single sounds of buildings. Only music and film sound were compared.
 - Later missions, battles, monuments, the Mission Editor beyond its first list, Cleopatra's missions.
 - Long sessions. The longest run was about four and a half minutes; three big cities ran three minutes each ([test-cities.md](test-cities.md)).
@@ -63,6 +63,7 @@ Measured over 5 seconds each; the game's clock and real time agree within 0.03 s
 
 ## Next
 
-1. Full screen and larger screens than 1024x768.
-2. Trackpad controls.
-3. A Mac app that asks for the player's own copy of the game.
+Full screen and larger screens are done: [full-screen-results.md](full-screen-results.md).
+
+1. Trackpad controls.
+2. A Mac app that asks for the player's own copy of the game.

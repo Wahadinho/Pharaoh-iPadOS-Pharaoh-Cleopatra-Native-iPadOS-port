@@ -2,7 +2,7 @@
 
 Goal: run Pharaoh Gold (Pharaoh + Cleopatra, GOG release) natively on the Mac by static recompilation: translate the x86 code in `Pharaoh.exe` to C with pcrecomp, then compile it against our own Mac host code.
 
-State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded, and cities of 120,000 to 142,000 people run at full speed. Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
+State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded, and cities of 120,000 to 142,000 people run at full speed. It fills the whole screen (`docs/full-screen-results.md`). Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
 
 ## Layout
 
@@ -20,6 +20,7 @@ State: the game runs in a Mac window with sound and films; the first mission can
 - `tools/build.sh` does everything, from the game's files to `work/port/pharaoh`, in about 80 seconds. After a change in `port/` only: `make -f port/Makefile -j10`. Play with `port/play.sh`; saves go to `work/port/user`.
 - `tools/drive.sh` plays the game from the command line, silent, behind other windows and with its own saves, and leaves a picture in `work/port/drive.png`. The verbs and the other test variables (`SHOTS`, `PEEK`, `POKE`, `RECORD`) are described at the top of `port/screen.m` and in `port/coreaudio.c`. Menus need a `move` onto an entry before the `click`. `tools/soundcmp.py` compares recorded sound with the game's files.
 - `TRACE=calls` lists the Windows calls, `HLE_FILETRACE=1` the files.
+- `port/wide.py` turns the game's 1024x768 into the size of the Mac's screen, by changing numbers in the translated code after lifting. After a change there: `python3 port/wide.py work/lift/gen2 && port/lift_cc.sh work/lift/gen2 work/lift/obj2`, then `make`. `SCREEN=1024x768` gives a test the old size, or any other.
 - `port/patch_runtime.py` makes our changed copies of pcrecomp's runtime files in `work/port/gen`: change the runtime there.
 - `tools/lift.sh` is the first part of the build: it translates the game and starts it up to `WinMain` in a small test host. `V=1 tools/host/run.sh` lists every Windows call that start makes.
 - To set up `original/game`, unpack GOG's setup program (2.1.0.15) with innoextract and move its `app` folder there.

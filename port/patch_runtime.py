@@ -6,7 +6,7 @@ kernel32_crt.c  guest threads get a 32 MB host stack.
 module.c        the DLLs we translated answer GetProcAddress.
 kernel32_ext.c  a folder only the player's files have (Save) can be listed.
 user32.c        room for all of the game's cursors.
-ddraw.c         a new screen mode is announced to the game's window (WM_DISPLAYCHANGE).
+ddraw.c         a new screen mode is announced to the game's window (WM_DISPLAYCHANGE); more room below a picture.
 kernel32.c      a waiting thread looks at what it waits for without stopping the thread that runs, and takes over only when it can go on.
 recomp_types.h  as follows.
 
@@ -120,7 +120,9 @@ uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {"""),
     ('        usleep(timeout == 0 ? 0 : 200);\n', '        usleep(timeout == 0 ? 0 : 200);\n        for (int k = 0; timeout && k < 250 && !hle_wait_hook && (timeout == INFINITE || ticks_ms() - start < timeout) && !worth_a_look(n, h); k++) usleep(200);\n'),
 ])
 patch('user32.c', [('#define MAX_CURSORS 16', '#define MAX_CURSORS 64')])      # the game has 21
-patch('ddraw.c', [     # Windows tells the windows about a new mode (WM_DISPLAYCHANGE): from it the game learns where the screen's edges are, which scroll the map
+patch('ddraw.c', [
+    ('#define SURF_TAIL              (64u << 10)', '#define SURF_TAIL              (512u << 10)'),     # hidden rows: the map's last row may end below the picture (port/wide.py)
+    # Windows tells the windows about a new mode (WM_DISPLAYCHANGE): from it the game learns where the screen's edges are, which scroll the map
     ('static void set_mode(int w, int h, int bpp) {\n', 'uint32_t hle_send(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp);\nuint32_t hle_first_hwnd(void);\nstatic void set_mode(int w, int h, int bpp) {\n'),
     ('[ddraw] SetDisplayMode(%dx%dx%d)\\n", w, h, bpp);\n', '[ddraw] SetDisplayMode(%dx%dx%d)\\n", w, h, bpp);\n    if (hle_first_hwnd()) hle_send(hle_first_hwnd(), 0x7E, (uint32_t)bpp, (uint32_t)h << 16 | (uint32_t)w);\n'),
 ])
