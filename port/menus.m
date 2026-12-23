@@ -134,7 +134,8 @@ static void quick(int load) {                                      // the Save a
 static void run(int i) {
     const action *a = &A[i]; port_log("action %s%s", a->id, can(i) ? "" : ": not possible here"); if (!can(i)) return; uint32_t h = hle_first_hwnd();
     if (a->kind == CHAR) {
-        hle_post_message(h, 0x102, a->arg, 1); int s = G32(0xE38E6C) + (a->arg == ']' ? 10 : -10); char t[40]; if (a->arg == '[' || a->arg == ']') snprintf(t, sizeof t, "Speed %d%%", s < 10 ? 10 : s > 100 ? 100 : s), port_note(t);
+        hle_post_message(h, 0x102, a->arg, 1); if (!strcmp(a->id, "rotate")) hle_tap_key('R');      // the building at the pointer asks for the key itself
+        int s = G32(0xE38E6C) + (a->arg == ']' ? 10 : -10); char t[40]; if (a->arg == '[' || a->arg == ']') snprintf(t, sizeof t, "Speed %d%%", s < 10 ? 10 : s > 100 ? 100 : s), port_note(t);
     } else if (a->kind == KEY) port_key(1, a->arg), port_key(0, a->arg);
     else if (a->kind == BUILD) build(a->arg, (int)a->arg2);
     else if (a->kind == CALL) { hle_call_guest(a->arg, 1, &a->arg2); if (a->arg == 0x416B10) { char t[40]; snprintf(t, sizeof t, "Bookmark %d set", a->arg2 + 1); port_note(t); } }
@@ -154,7 +155,8 @@ int port_menus_key(NSEvent *e, int mine) {
     if (recording >= 0) { if (down && !e.isARepeat) recorded(e); return 1; }
     if (!down) { if (!held[c]) return 0; if (held[c] != 1) port_key(0, held[c]); held[c] = 0; return 1; }
     int m = mods_of(e), w = here(), i = find(c | m << 8, w); if (!mine && !(m & COMMAND)) return 0;
-    if (i < 0 && m && !(m & COMMAND)) i = find(c, w);              // Shift and the others change nothing for a key that has no action with them; the game itself makes Control with an arrow a faster one
+    if (i < 0 && (m & (CONTROL | OPTION)) == (CONTROL | OPTION) && !(m & COMMAND)) return 0;      // the game's own: with C it opens the window for cheats
+    if (i < 0 && m && !(m & COMMAND)) i = find(c, w);              // Shift and the others change nothing for a key that has no action with them; in the Mission Editor the game itself makes Control with an arrow a faster one
     if (i < 0) { if (m & COMMAND) return 0; for (int j = 0; j < N; j++) if (A[j].id && standard[j] == c && (A[j].where & (w | ANYWHERE))) return held[c] = 1; return c == 96; }        // the key of an action that has another one now. F5 moved the game's window in Windows
     if (A[i].kind == KEY && !(m & COMMAND)) { port_key(1, held[c] = (uint8_t)A[i].arg); return 1; }
     if (!(m & COMMAND)) held[c] = 1; if (!e.isARepeat || (A[i].kind == CHAR && (A[i].arg == '[' || A[i].arg == ']'))) want(i); return 1;

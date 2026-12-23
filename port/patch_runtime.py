@@ -5,7 +5,8 @@ host_lite.c     threads keep their SSE registers and x87 integers across a hand-
 kernel32_crt.c  guest threads get a 32 MB host stack.
 module.c        the DLLs we translated answer GetProcAddress.
 kernel32_ext.c  a folder only the player's files have (Save) can be listed.
-user32.c        room for all of the game's cursors.
+user32.c        room for all of the game's cursors. A key can be tapped for GetAsyncKeyState alone: the previews of statues, gatehouses and
+                temple complexes turn when it says 0x8001 for R, held and pressed since the last call, which pcrecomp never answers.
 ddraw.c         a new screen mode is announced to the game's window (WM_DISPLAYCHANGE).
 kernel32.c      a waiting thread looks at what it waits for without stopping the thread that runs, and takes over only when it can go on.
                 The clock counts from the start of the game, not of the Mac: after 24.9 days its milliseconds are negative to the game,
@@ -128,7 +129,13 @@ uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {"""),
     ('        usleep(timeout == 0 ? 0 : 200);\n', '        usleep(timeout == 0 ? 0 : 200);\n        for (int k = 0; timeout && k < 250 && !hle_wait_hook && (timeout == INFINITE || ticks_ms() - start < timeout) && !worth_a_look(n, h); k++) usleep(200);\n'),
 ])
 patch('winmm.c', [('    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);\n    RET((uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u), 0);\n', '    RET(hle_ticks_ms(), 0);\n')])
-patch('user32.c', [('#define MAX_CURSORS 16', '#define MAX_CURSORS 64')])      # the game has 21
+patch('user32.c', [('#define MAX_CURSORS 16', '#define MAX_CURSORS 64'),      # the game has 21
+    ('static void u_GetAsyncKeyState(void) {\n', '''static uint32_t taps[256], tapped_ms[256];
+void hle_tap_key(uint32_t vk) { vk &= 0xFF; taps[vk]++; tapped_ms[vk] = hle_ticks_ms(); }
+static void u_GetAsyncKeyState(void) {
+    uint32_t k = A32(0) & 0xFF; if (taps[k] && hle_ticks_ms() - tapped_ms[k] > 300) taps[k] = 0;      /* nobody asked: it must not turn a building chosen later */
+    if (taps[k]) { taps[k]--; RET(0x8001u, 1); return; }
+''')])
 patch('ddraw.c', [     # Windows tells the windows about a new mode (WM_DISPLAYCHANGE): from it the game learns where the screen's edges are, which scroll the map
     ('static void set_mode(int w, int h, int bpp) {\n', 'uint32_t hle_send(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp);\nuint32_t hle_first_hwnd(void);\nstatic void set_mode(int w, int h, int bpp) {\n'),
     ('[ddraw] SetDisplayMode(%dx%dx%d)\\n", w, h, bpp);\n', '[ddraw] SetDisplayMode(%dx%dx%d)\\n", w, h, bpp);\n    if (hle_first_hwnd()) hle_send(hle_first_hwnd(), 0x7E, (uint32_t)bpp, (uint32_t)h << 16 | (uint32_t)w);\n'),

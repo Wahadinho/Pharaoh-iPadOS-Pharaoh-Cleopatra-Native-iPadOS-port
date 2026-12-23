@@ -43,6 +43,7 @@ uint32_t port_key_code(int mac_code);                   // the Windows code of a
 // screen.m, for menus.m
 int  port_running(void);                                // the game has shown a picture
 void port_key(int down, uint32_t vk);
+void hle_tap_key(uint32_t vk);                          // GetAsyncKeyState says once that it was just pressed (patch_runtime.py)
 void port_note(const char *text);                       // a line over the picture, for a moment
 void port_switch_full(void);
 void port_front(void);

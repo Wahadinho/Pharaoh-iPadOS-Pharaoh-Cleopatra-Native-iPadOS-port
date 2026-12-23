@@ -48,10 +48,30 @@ The 28 changed functions at 1024x768 against the original code on an emulated CP
 - "Windowed screen" in the game's Display settings did nothing.
 - Undo stayed available after an undo.
 
+## All keys tested again, after 1.0.1 (23 December 2026, evening)
+
+A player found that R did not turn statues. So every key in the table with a key of its own was pressed as a real Mac key event, and the game's variable that it must change was read before and after. The table holds every key that both manuals list.
+
+| Keys | Result |
+|---|---|
+| R for statues, gatehouses and temple complexes | **did nothing; fixed** |
+| Ctrl-Option-C, the game's window for cheats | **opened the Crime overlay; fixed** |
+| P, [ and ], nine overlays, Space, 13 overseers, arrows, Page Up and Down, Home, F1 to F4 with and without Ctrl, L, M, six building tools | work |
+| Cmd-S, Shift-Cmd-S, Cmd-O, Cmd-Z, Esc, F6 to F9 | work |
+| Company: T, L, N, M, C, R, F | work, with a company of archers; C with its type set to charioteers |
+| Warship: H, N, A, R, W. Transport ship: H, E, K, R, W | each gives its order. No test city has ships, so an empty place in the game's table was made to look like one; no real ship was watched |
+| Typing in the Save page: letters that are shortcuts, capitals, Space, Backspace, Delete, Home, End, Return | work |
+
+- **R:** the building at the pointer does not wait for the letter. It calls `GetAsyncKeyState('R')` in four places (`0x43B96C` other buildings with two directions, `0x441FDB` statues, `0x4BFD12` gatehouses, `0x4C0F8B` temple complexes) and wants `0x8001`: held, and pressed since the last call. pcrecomp only ever answers `0x8000`, and the menus only sent the letter. Now the action also answers one such call (`hle_tap_key`), if it comes within 0.3 seconds. So it works from the menu, with a changed key and with quick presses, and R with nothing chosen does not turn the next building.
+- Temple complexes don't turn in a city that already has one: that is the game's own rule (`0x4C0F7C`).
+- Ctrl with an arrow is faster only on the Mission Editor's map of the world, also in the original.
+- Esc always asks whether to leave, also on the Save page, as in the original.
+
 ## Not checked
 
 - With a player's own hands: the menu bar in full screen, choosing from the menus, and pressing a new key in the Shortcuts window. The tests make the same calls without a mouse.
 - Placing the other buildings: only that the right one is chosen. Bridge, ferry landing, dock, apothecary, hunting lodge, fishing wharf and cattle ranch were not allowed in the test cities, so they were only seen refused. In the first mission, gardens and roadblocks were allowed by the test.
 - Building keys while a window about a building is open do nothing, like the other city keys.
-- Orders for warships and transport ships.
+- Orders with real warships and transport ships.
+- Alt-X, Alt-Z and Alt-D, which the original knows but its manuals don't list.
 - More than one screen, and keyboards with other layouts.

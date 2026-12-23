@@ -8,7 +8,7 @@
 //   screen w h: a screen size, as from the menu (0 0: the screen's own) | menu, sizes: log the menus | pick id: a menu's action | setkey id code mods, reset id, resetall: the shortcuts | keys file.png: a picture of their window (menus.m)
 //   full 1 | full 0: full screen or not | size w h: the window, in points | press x y, presskey code [mods]: a click on that point of the picture and a Mac key code (1 Shift, 2 Control, 4 Option, 8 Command), as events from AppKit, like a player's
 // PEEK=6059E4,E38DCC logs those game variables (hexadecimal addresses) with every picture saved.
-// POKE=E38E6C=70,... sets game variables (address in hexadecimal, value in decimal) at the script's "poke". SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
+// POKE=E38E6C=70,... sets game variables (address in hexadecimal, value in decimal) at the script's "poke"; "poke A=V,..." and "poke8 A=V" (one byte) set others, "peek A,..." logs some. SHOTS=folder:seconds saves the picture that often. BEHIND=1 keeps the window behind the others. MUTE=1 plays no sound.
 #import <AppKit/AppKit.h>
 #import <IOSurface/IOSurface.h>
 #import <QuartzCore/QuartzCore.h>
@@ -274,7 +274,9 @@ static void scripted(const char *s) {
     for (size_t l = strlen(arg); l && arg[l - 1] == ' '; ) arg[--l] = 0;
     port_log("input at %.1f s: %s %s (%u pictures shown)", now, w, arg, frames);
     if (!strcmp(w, "shot")) port_screen_png(arg); else if (!strcmp(w, "quit")) closing = 1;
-    else if (!strcmp(w, "poke")) { for (const char *c = getenv("POKE"); c && *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (*e != '=') break; *(int32_t *)(RECOMP_MEM_BASE + v) = (int32_t)strtol(e + 1, &e, 10); c = e; } }
+    else if (!strcmp(w, "peek")) { char o[600]; int l = 0; for (char *c = arg; *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (e == c) break; l += snprintf(o + l, sizeof o - (size_t)l, " %X=%d", v, *(int32_t *)(RECOMP_MEM_BASE + v)); if (l > 560) break; c = e; } port_log("peek%s", o); }
+    else if (!strcmp(w, "poke8")) { uint32_t v; int b; if (sscanf(arg, "%x=%d", &v, &b) == 2) G8(v) = (uint8_t)b; }
+    else if (!strcmp(w, "poke")) { for (const char *c = *arg ? arg : getenv("POKE"); c && *c; c += *c == ',') { char *e; uint32_t v = (uint32_t)strtoul(c, &e, 16); if (*e != '=') break; *(int32_t *)(RECOMP_MEM_BASE + v) = (int32_t)strtol(e + 1, &e, 10); c = e; } }
     else if (port_menus_script(w, arg)) ;
     else if (!strcmp(w, "full")) full_screen(atoi(arg));
     else if (!strcmp(w, "screen")) { int W = 0, H = 0; sscanf(arg, "%d %d", &W, &H); port_choose_size(W, H); }
@@ -292,7 +294,9 @@ static void scripted(const char *s) {
     else if (!strcmp(w, "size")) { int W = 0, H = 0; if (sscanf(arg, "%d %d", &W, &H) == 2 && win) [win setContentSize:NSMakeSize(W, H)]; }
     else if (!strcmp(w, "press")) { double X = 0, Y = 0; sscanf(arg, "%lf %lf", &X, &Y); CGRect r = place(); NSPoint q = [view convertPoint:NSMakePoint(r.origin.x + (X - cx + 0.5) * r.size.width / cw, r.origin.y + (Y - cy + 0.5) * r.size.height / ch) toView:nil]; real = now + 1;
         static const NSEventType T[] = { NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp }; for (int i = 0; i < 3; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent mouseEventWithType:T[i] location:q modifierFlags:0 timestamp:0 windowNumber:win.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0] atStart:NO]; }); }
-    else if (!strcmp(w, "presskey")) { real = now + 1; int C = 0, M = 0; sscanf(arg, "%d %d", &C, &M); unsigned short c = (unsigned short)C; NSEventModifierFlags f = (M & 1 ? NSEventModifierFlagShift : 0) | (M & 2 ? NSEventModifierFlagControl : 0) | (M & 4 ? NSEventModifierFlagOption : 0) | (M & 8 ? NSEventModifierFlagCommand : 0); for (int i = 0; i < 2; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{ [NSApp postEvent:[NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:f timestamp:0 windowNumber:win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:c] atStart:NO]; }); }
+    else if (!strcmp(w, "presskey")) { real = now + 1; int C = 0, M = 0; sscanf(arg, "%d %d", &C, &M); unsigned short c = (unsigned short)C; NSEventModifierFlags f = (M & 1 ? NSEventModifierFlagShift : 0) | (M & 2 ? NSEventModifierFlagControl : 0) | (M & 4 ? NSEventModifierFlagOption : 0) | (M & 8 ? NSEventModifierFlagCommand : 0); for (int i = 0; i < 2; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 100000000ll), dispatch_get_main_queue(), ^{
+            if (M) [NSApp postEvent:[NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:i ? 0 : f timestamp:0 windowNumber:win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:55] atStart:NO];
+            [NSApp postEvent:[NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown location:NSZeroPoint modifierFlags:f timestamp:0 windowNumber:win.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:c] atStart:NO]; }); }
     else if (!strcmp(w, "key")) { x = atoi(arg); key(1, (uint32_t)x); up = -x, up_at = now + 0.1; }
     else if (!strcmp(w, "type")) { snprintf(typed, sizeof typed, "%s", arg); type_at = 0; }        // a letter at a time, below
     else { sscanf(arg, "%d %d", &x, &y); hle_input_mouse(0x200, x, y); int r = w[0] == 'r'; const char *v = w + r; if (!strcmp(v, "click") || !strcmp(v, "down")) hle_input_mouse(r ? 0x204 : 0x201, x, y); if (!strcmp(v, "click")) up = r ? 0x205 : 0x202, up_at = now + 0.1; else if (!strcmp(v, "up")) hle_input_mouse(r ? 0x205 : 0x202, x, y); }
