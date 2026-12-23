@@ -8,6 +8,9 @@ kernel32_ext.c  a folder only the player's files have (Save) can be listed.
 user32.c        room for all of the game's cursors.
 ddraw.c         a new screen mode is announced to the game's window (WM_DISPLAYCHANGE).
 kernel32.c      a waiting thread looks at what it waits for without stopping the thread that runs, and takes over only when it can go on.
+                The clock counts from the start of the game, not of the Mac: after 24.9 days its milliseconds are negative to the game,
+                and the buildings' animations, which wait for now >= last + delay (0x40F270), stood still.
+winmm.c         timeGetTime is that same clock.
 recomp_types.h  as follows.
 
 The translated code's view of the machine, made faster: the registers lie side by side in one block, and guest memory is plain, not
@@ -109,6 +112,11 @@ patch('module.c', [
     ('    if (!va) {\n        fprintf(stderr, "[module] GetProcAddress(', '    extern uint32_t port_proc_address(uint32_t base, uint32_t name); extern int port_trace(const char *);\n    if (!va) va = port_proc_address(A32(0), n);\n    if (!va && !port_trace("load")) { hle_set_last_error(ERROR_PROC_NOT_FOUND); RET(0, 2); }\n    if (!va) {\n        fprintf(stderr, "[module] GetProcAddress('),
 ])
 patch('kernel32.c', [
+    ('static uint32_t ticks_ms(void) {\n    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);\n    return (uint32_t)((uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u);\n}\n', """static uint64_t awake_ms(void) { struct timespec ts; clock_gettime(CLOCK_UPTIME_RAW, &ts); return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u; }      /* not the time the Mac sleeps */
+static uint64_t started_ms;
+__attribute__((constructor)) static void start_clock(void) { started_ms = awake_ms() - 60000; }      /* as on a PC that was turned on a minute ago */
+static uint32_t ticks_ms(void) { return (uint32_t)(awake_ms() - started_ms); }
+"""),
     ('uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {', """static int worth_a_look(int n, const uint32_t *h) {
     for (int i = 0; i < n; i++) {
         int t = hle_handle_type(h[i]); void *o = t == HLE_H_EVENT || t == HLE_H_MUTEX || t == HLE_H_SEMAPHORE ? hle_handle_obj(h[i], t) : NULL;
@@ -119,6 +127,7 @@ patch('kernel32.c', [
 uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {"""),
     ('        usleep(timeout == 0 ? 0 : 200);\n', '        usleep(timeout == 0 ? 0 : 200);\n        for (int k = 0; timeout && k < 250 && !hle_wait_hook && (timeout == INFINITE || ticks_ms() - start < timeout) && !worth_a_look(n, h); k++) usleep(200);\n'),
 ])
+patch('winmm.c', [('    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);\n    RET((uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u), 0);\n', '    RET(hle_ticks_ms(), 0);\n')])
 patch('user32.c', [('#define MAX_CURSORS 16', '#define MAX_CURSORS 64')])      # the game has 21
 patch('ddraw.c', [     # Windows tells the windows about a new mode (WM_DISPLAYCHANGE): from it the game learns where the screen's edges are, which scroll the map
     ('static void set_mode(int w, int h, int bpp) {\n', 'uint32_t hle_send(uint32_t hwnd, uint32_t msg, uint32_t wp, uint32_t lp);\nuint32_t hle_first_hwnd(void);\nstatic void set_mode(int w, int h, int bpp) {\n'),

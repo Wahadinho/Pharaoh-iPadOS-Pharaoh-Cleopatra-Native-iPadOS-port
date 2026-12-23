@@ -11,7 +11,7 @@ Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for
 ## What you need
 
 - A Mac with Apple silicon, macOS 26 or later, 3 GB of free space and an internet connection. So far it has only been tried on one Mac, with macOS 27.
-- Pharaoh + Cleopatra **from GOG.com, version 2.1.0.15**: the offline installer for Windows (`.exe`), or the folder it is installed in. Other editions, such as Steam or the CDs, are refused.
+- Pharaoh + Cleopatra **from GOG.com, version 2.1.0.15**: the offline installer for Windows (`.exe`), or the folder it is installed in. To get it, open the game in your library on GOG.com, open "Download offline backup game installers" and choose Windows. In GOG GALAXY it is under Extras. Other editions, such as Steam or the CDs, are refused.
 - Apple's command line tools. If you don't have them, the installer opens Apple's window for them.
 
 ## Install

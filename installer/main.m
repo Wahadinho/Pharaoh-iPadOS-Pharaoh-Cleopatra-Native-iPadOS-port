@@ -108,7 +108,7 @@ static NSString *const APPLES = @"com.apple.dt.CommandLineTools.installondemand"
     [self listen];
     if (game) { [self check]; return; }      // it was dropped on the installer's icon
     if (self.installed) { picture.image = [NSWorkspace.sharedWorkspace iconForFile:app]; [self say:@"Pharaoh is installed" text:@"The installer can update it. Your saved games and settings stay, and it doesn't need your copy of the game again." main:@"Update" action:@selector(make:) other:@"Quit" action:@selector(quit:)]; }
-    else [self say:@"Choose your copy of Pharaoh" text:@"This makes a Mac app from your own copy of the game, which is only read. Choose a setup program or a disk image with the game, or the folder it is installed in. You can also drag it here." main:@"Choose Game…" action:@selector(choose:) other:@"Quit" action:@selector(quit:)];
+    else [self say:@"Choose your copy of Pharaoh" text:@"This makes a Mac app from your own copy, which is only read. On GOG.com, open the game in your library, then \"Download offline backup game installers\", and get the one for Windows. Choose that .exe here, or drag it onto this window. The installed game's folder works too." main:@"Choose Game…" action:@selector(choose:) other:@"Quit" action:@selector(quit:)];
 }
 - (void)choose:(id)s {
     NSOpenPanel *p = [NSOpenPanel openPanel]; p.canChooseDirectories = YES; p.prompt = @"Choose"; p.message = @"Choose a setup program or a disk image with Pharaoh, or the folder it is installed in."; NSString *pick = env("INSTALLER_CHOOSE"); if (pick) p.directoryURL = [NSURL fileURLWithPath:pick];      // tests only: where it opens
