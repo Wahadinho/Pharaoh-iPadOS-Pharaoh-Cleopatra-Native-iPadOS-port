@@ -91,6 +91,9 @@ for a, top, step in ((0x51EA8C, 768, 288), (0x51EAC7, 768, 288), (0x51EBE9, 768,
 # the world map's page
 S.append((0x4D0280, '_flag_a = ', 'port_page(); _flag_a = '))
 sub('MEM32(0xE38DB0)', 'MEM32(0xE38D9C)', 0x44281A, 0x52F8DC, 0x52F95F); sub('MEM32(0xE38DAC)', 'MEM32(0xE38D98)', 0x44284A, 0x52F8F3, 0x52F965)
+# is a click on the map or on the panel below it? Without these a click on "open trade route" counted as one on the map (the first pair is the game's, the others the Mission Editor's)
+sub('MEM32(0xE38DB0)', 'MEM32(0xE38D9C)', 0x4D9B2F, 0x407658, 0x4078A1, 0x4DA354, 0x4DA803, 0x4DABE8, 0x4DB0B9, 0x4DB60A, 0x4DBB84)
+sub('MEM32(0xE38DAC)', 'MEM32(0xE38D98)', 0x4D9B4C, 0x40767D, 0x4078D1, 0x4DA37A, 0x4DA829, 0x4DAC0E, 0x4DB0DF, 0x4DB62F, 0x4DBBAA)
 # the paintings, 1024 x 768
 S.append((0x53E68A, 'MEM32(0xD3B5E0) = ecx;', 'if (!ecx && !edx && LO16(edi) == 1024 && MEM16(0xD3B5BC) == 768 && (int)MEM32(0xE38DB0) > 1024) { PORT_BLACK(); MEM32(0xD3B57C) = ecx = (MEM32(0xE38DB0) - 1024) / 2, MEM32(0xD3B578) = edx = (MEM32(0xE38DAC) - 768) / 2; } MEM32(0xD3B5E0) = ecx;'))
 for w, h, y, x, skip in (((0x53EA86,), (0x53EA9C, 0x53EAB4), 0x53EB7A, 0x53EB80, 0x53EBA0), ((0x53FDE8,), (0x53FDFE, 0x53FE16), 0x53FEDC, 0x53FEE2, 0x53FF02)):

@@ -39,8 +39,9 @@ The game's third size, "1024 x 768 resolution" in Options > Display settings, is
 - **The world map repeated itself** on screens wider than its picture.
 - **Overseers' pages sat in the upper left corner** of the large screen.
 - **Quitting did nothing while one of the game's questions was open.** Asking a second time now closes the game.
+- **Trade routes could not be opened** on screens larger than 1024x768: a click on the "open trade route" button also counted as a click on the map, which closed the city's information. Fixed in `port/wide.py`; at 2560x1600 four routes were opened, and at 1024x768 the button brings up its question.
 
 ## Not checked
 
 - The real screen with a player in front: the tests run behind other windows, and their pictures are put together from the window's layers. Starting straight into full screen, as `port/play.sh` does, the keys and buttons that switch, the remembered choice, Cmd-Tab and more than one screen are untested.
-- The world map with a click on a city, battles, and the Mission Editor at the large size.
+- Battles and the Mission Editor at the large size. The trade route fix also changes places that belong to the Mission Editor.
