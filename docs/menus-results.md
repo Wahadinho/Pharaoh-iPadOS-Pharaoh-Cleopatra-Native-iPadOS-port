@@ -7,13 +7,18 @@ Tested 23 December 2026 on a Mac with a screen of 1728x1117 points (3456x2234 pi
 - **The game starts in full screen at the screen's own size**, whatever size its old settings file holds. One pixel of the game is one point, so exactly 2x2 pixels of this Mac's screen.
 - **View > Screen Size** lists sizes for this screen, from 640x480 up. A smaller size makes everything larger. The change is immediate, also in a city, and is kept.
 - **Windowed mode**: View > Play in a Window, Ctrl-Cmd-F, F6, or "Windowed screen" in the game's Display settings. The choice is kept.
-- **The Game menu** has the game's own commands with their keys: overlays, overseers, map, building, and orders for companies and ships. What can't be used at the moment is grey.
+- **The Game menu** has the game's own commands with their keys: overlays, overseers, map, building tools, 28 buildings that are placed often, and orders for companies and ships. What can't be used at the moment is grey.
 - **Shortcuts** (Cmd-comma): all the keys in one window. Click a key to change it, the cross removes it, Reset puts one back and Restore Defaults all of them. A key that is already taken moves to the new action, and the window says so.
 - **In full screen** the Mac's menus appear while Command is held for a moment, or when the pointer is pushed up against the top of the screen.
 
 The defaults are the original game's keys. The port adds Cmd-S (quick save), Shift-Cmd-S (save), Cmd-O (load), Cmd-Z (undo) and no key for quick load. The quick save is a file of its own, `quicksave.sav`. F7, F8 and F9 choose 640x480, 800x600 and the screen's size, as in the original.
 
+The original has no keys for building. The port adds B (clear land), O (road), K (roadblock), U (housing), G (gardens) and A (plaza), which were free. Statues, bridge, ferry, irrigation ditch, water lift and the 28 buildings are in the list without a key, for the player to set. A key the player has already given to something else stays there.
+
 ## How it works
+
+A building tool runs the same function as a click in the side panel's lists (`0x405200`), and the game's own checks (`0x404120`, `0x403F10`) say what the mission allows.
+
 
 `port/menus.m` has the table of actions, the menus and the Shortcuts window. Most actions send the game the key it always knew. `port/wide.py` lets the Mac's settings decide the size at start and sends the game's F6 to the Mac's window. `port/screen.m` changes the size through the game's own F7 to F9.
 
@@ -29,6 +34,11 @@ The defaults are the original game's keys. The port adds Cmd-S (quick save), Shi
 | Overlays, pause, overseers, map bookmarks, company orders, quick save and load, undo | works |
 | Typing a name that contains shortcut letters | goes into the name |
 | City speed at 90% (the game's table: 45.5 steps a second) | 43.0 to 43.8, also after changing sizes |
+| Building tools: road, housing, gardens, roadblock, plaza, clear land, by key | each built or cleared something |
+| Road and housing by key and by a click in the side panel, 39 of the game's variables | the same, but for the pointer's place |
+| All 41 building entries in the 142k city | 34 choose the building the game's table names; the 7 not allowed there are refused |
+| First mission | only clear land, road, housing and well can be used; the others are grey, and their keys do nothing |
+| A changed tool key at the next start; Fire moved to G before gardens had it | kept; G stays with Fire |
 
 The 28 changed functions at 1024x768 against the original code on an emulated CPU, 60 cases each: all the same.
 
@@ -41,5 +51,7 @@ The 28 changed functions at 1024x768 against the original code on an emulated CP
 ## Not checked
 
 - With a player's own hands: the menu bar in full screen, choosing from the menus, and pressing a new key in the Shortcuts window. The tests make the same calls without a mouse.
+- Placing the other buildings: only that the right one is chosen. Bridge, ferry landing, dock, apothecary, hunting lodge, fishing wharf and cattle ranch were not allowed in the test cities, so they were only seen refused. In the first mission, gardens and roadblocks were allowed by the test.
+- Building keys while a window about a building is open do nothing, like the other city keys.
 - Orders for warships and transport ships.
 - More than one screen, and keyboards with other layouts.

@@ -9,8 +9,8 @@
 #define G16(a) (*(volatile int16_t *)(RECOMP_MEM_BASE + (a)))
 #define G8(a) (*(volatile uint8_t *)(RECOMP_MEM_BASE + (a)))
 #define GSTR(a) ((char *)RECOMP_MEM_BASE + (uint32_t)(a))
-enum { CITY = 1, COMPANY = 2, TRANSPORT = 4, WARSHIP = 8, OVERSEER = 16, ANYWHERE = 32, UNITS = COMPANY | TRANSPORT | WARSHIP };
-enum { CHAR, KEY, CALL, OURS };                                    // the game gets a character, a key (Windows code), a function is called with a number, or it is the Mac's own
+enum { CITY = 1, COMPANY = 2, TRANSPORT = 4, WARSHIP = 8, OVERSEER = 16, ANYWHERE = 32, LIST = 64, UNITS = COMPANY | TRANSPORT | WARSHIP };
+enum { CHAR, KEY, CALL, OURS, BUILD };                             // the game gets a character, a key (Windows code), a function is called with a number, it is the Mac's own, or a building is chosen: its list in the side panel, and its place there
 enum { SHIFT = 1, CONTROL = 2, OPTION = 4, COMMAND = 8 };
 enum { QUICK_SAVE, QUICK_LOAD, SAVE, LOAD, UNDO, FULL, SIZE_640, SIZE_800, SIZE_SCREEN };
 #define CODE(c) (-(c))                                             // a key by its Mac key code; the others by the character printed on them
@@ -34,6 +34,23 @@ static const action A[] = {                                        // one withou
     { "set1", "Set Bookmark 1", CALL, 0x416B10, 0, CITY | UNITS, CODE(122), CONTROL }, { "set2", "Set Bookmark 2", CALL, 0x416B10, 1, CITY | UNITS, CODE(120), CONTROL }, { "set3", "Set Bookmark 3", CALL, 0x416B10, 2, CITY | UNITS, CODE(99), CONTROL }, { "set4", "Set Bookmark 4", CALL, 0x416B10, 3, CITY | UNITS, CODE(118), CONTROL },
     { 0, "Building" },
     { "rotate", "Turn a Statue, Gatehouse or Temple Complex", CHAR, 'r', 0, CITY, 'R' }, { "hold", "Hold a Monument in Place", CHAR, 'm', 0, CITY, 'M' },
+    { 0, "Building Tools" },
+    { "clear", "Clear Land", BUILD, 0x2, 1, CITY | LIST, 'B' }, { "road", "Road", BUILD, 0x3, 1, CITY | LIST, 'O' }, { "roadblock", "Roadblock", BUILD, 0x9, 12, CITY | LIST, 'K' },
+    { "housing", "Housing", BUILD, 0x1, 1, CITY | LIST, 'U' }, { "garden", "Gardens", BUILD, 0x23, 1, CITY | LIST, 'G' }, { "plaza", "Plaza", BUILD, 0x23, 2, CITY | LIST, 'A' },
+    { "statue1", "Small Statue", BUILD, 0x23, 3, CITY | LIST }, { "statue2", "Medium Statue", BUILD, 0x23, 4, CITY | LIST }, { "statue3", "Large Statue", BUILD, 0x23, 5, CITY | LIST },
+    { "bridge", "Bridge", BUILD, 0x22, 1, CITY | LIST }, { "ferry", "Ferry Landing", BUILD, 0x22, 2, CITY | LIST }, { "ditch", "Irrigation Ditch", BUILD, 0x4, 3, CITY | LIST },
+    { "waterlift", "Water Lift", BUILD, 0x4, 2, CITY | LIST },
+    { 0, "Buildings" },
+    { "well", "Well", BUILD, 0x5, 1, CITY | LIST }, { "watersupply", "Water Supply", BUILD, 0x5, 2, CITY | LIST }, { "physician", "Physician", BUILD, 0x5, 5, CITY | LIST },
+    { "apothecary", "Apothecary", BUILD, 0x5, 4, CITY | LIST }, { "dentist", "Dentist", BUILD, 0x5, 3, CITY | LIST }, { "mortuary", "Mortuary", BUILD, 0x5, 6, CITY | LIST },
+    { "firehouse", "Firehouse", BUILD, 0x9, 1, CITY | LIST }, { "architect", "Architect's Post", BUILD, 0x9, 2, CITY | LIST }, { "police", "Police Station", BUILD, 0x9, 3, CITY | LIST },
+    { "taxcollector", "Tax Collector", BUILD, 0x9, 4, CITY | LIST }, { "courthouse", "Courthouse", BUILD, 0x9, 5, CITY | LIST }, { "bazaar", "Bazaar", BUILD, 0xC, 2, CITY | LIST },
+    { "granary", "Granary", BUILD, 0xC, 1, CITY | LIST }, { "storage", "Storage Yard", BUILD, 0xC, 3, CITY | LIST }, { "dock", "Dock", BUILD, 0xC, 4, CITY | LIST },
+    { "workcamp", "Work Camp", BUILD, 0x4, 7, CITY | LIST }, { "hunting", "Hunting Lodge", BUILD, 0x4, 5, CITY | LIST }, { "fishing", "Fishing Wharf", BUILD, 0x4, 6, CITY | LIST },
+    { "cattle", "Cattle Ranch", BUILD, 0x4, 4, CITY | LIST }, { "school", "Scribal School", BUILD, 0x7, 1, CITY | LIST }, { "library", "Library", BUILD, 0x7, 2, CITY | LIST },
+    { "booth", "Booth", BUILD, 0x8, 1, CITY | LIST }, { "bandstand", "Bandstand", BUILD, 0x8, 2, CITY | LIST }, { "pavilion", "Pavilion", BUILD, 0x8, 3, CITY | LIST },
+    { "senet", "Senet House", BUILD, 0x8, 4, CITY | LIST }, { "juggler", "Juggler School", BUILD, 0x8, 5, CITY | LIST }, { "conservatory", "Conservatory", BUILD, 0x8, 6, CITY | LIST },
+    { "dance", "Dance School", BUILD, 0x8, 7, CITY | LIST },
     { 0, "Company Orders" },
     { "company", "Show the Next Company", CHAR, 'l', 0, CITY, 'L' }, { "tight", "Hold Ground in Tight Formation", CHAR, 't', 0, COMPANY, 'T' }, { "loose", "Hold Ground in Loose Formation", CHAR, 'l', 0, COMPANY, 'L' }, { "engage", "Engage Nearby Enemies", CHAR, 'n', 0, COMPANY, 'N' },
     { "mopup", "Mop Up", CHAR, 'm', 0, COMPANY, 'M' }, { "charge", "Charge", CHAR, 'c', 0, COMPANY, 'C' }, { "turn", "Turn the Company", CHAR, 'r', 0, COMPANY, 'R' }, { "fort", "Return to Fort", CHAR, 'f', 0, COMPANY, 'F' },
@@ -72,15 +89,16 @@ static NSString *name_of(int k) {
 }
 
 // ---- the player's choices: only what differs from the standard is kept, by the action's name
+static int overlap(int a, int b) { return (a & b) || ((a | b) & ANYWHERE); }
 static void load_keys(void) {
     NSDictionary *d = [port_prefs() dictionaryForKey:@"Keys"];
     for (int i = 0; i < N; i++) { int c = A[i].id && A[i].key ? code_of(A[i].key) : -1; standard[i] = c < 0 ? -1 : c | A[i].mods << 8; id v = A[i].id ? d[@(A[i].id)] : nil; chord[i] = [v isKindOfClass:NSNumber.class] ? [v intValue] : standard[i]; }
+    for (int i = 0; i < N; i++) if (A[i].id && chord[i] >= 0 && !d[@(A[i].id)]) for (int j = 0; j < N; j++) if (A[j].id && j != i && d[@(A[j].id)] && chord[j] == chord[i] && overlap(A[i].where, A[j].where)) { chord[i] = -1; break; }      // the player gave this key away before there was this action
 }
 static void save_keys(void) {
     NSMutableDictionary *d = [NSMutableDictionary new]; for (int i = 0; i < N; i++) if (A[i].id && chord[i] != standard[i]) d[@(A[i].id)] = @(chord[i]);
     if (d.count) [port_prefs() setObject:d forKey:@"Keys"]; else [port_prefs() removeObjectForKey:@"Keys"];
 }
-static int overlap(int a, int b) { return (a & b) || ((a | b) & ANYWHERE); }
 static NSString *title_of(int i) { int g = i; while (A[g].id) g--; return g ? [NSString stringWithFormat:@"%s (%s)", A[i].title, A[g].title] : @(A[i].title); }
 static void give(int i, int k) {                                   // a key belongs to one action in each place, so the others there lose it
     NSMutableArray *lost = [NSMutableArray new]; if (k >= 0) for (int j = 0; j < N; j++) if (A[j].id && j != i && chord[j] == k && overlap(A[i].where, A[j].where)) chord[j] = -1, [lost addObject:title_of(j)];
@@ -91,12 +109,19 @@ static void restore_all(void) { [port_prefs() removeObjectForKey:@"Keys"]; load_
 
 // ---- what can be done now, and doing it
 static int here(void) {
-    switch (G8(0xE38DDA)) { case 1: return CITY; case 0x1E: case 0x49: return COMPANY; case 0x1F: return TRANSPORT; case 0x20: return WARSHIP; case 7: return OVERSEER;
+    switch (G8(0xE38DDA)) { case 1: return CITY; case 0x1E: case 0x49: return COMPANY; case 0x1F: return TRANSPORT; case 0x20: return WARSHIP; case 6: return LIST; case 7: return OVERSEER;
         case 9: return G32(0xEADD50) == 4 ? COMPANY : G32(0xEADD50) == 5 ? WARSHIP : G32(0xEADD50) == 6 ? TRANSPORT : 0; } return 0;       // the panel about a company or a ship takes its orders too
 }
 static int quick_file(char *host, size_t n) { char g[600]; snprintf(g, sizeof g, "%s\\quicksave.sav", GSTR(hle_call_guest(0x5169C0, 0, NULL))); return hle_host_path(g, host, n); }
+// The side panel's lists: 30 places each at 5CE3B8, some of which open a further list. The game's own functions say what a mission allows and choose a building.
+static int allowed(uint32_t list, int place) {
+    static const uint8_t PARENT[][3] = { { 0x22, 9, 13 }, { 0x23, 9, 14 } }; for (size_t i = 0; i < sizeof PARENT / sizeof *PARENT; i++) if (PARENT[i][0] == list && !allowed(PARENT[i][1], PARENT[i][2])) return 0;
+    int32_t was = G32(0x7056EC); G32(0x7056EC) = (int32_t)list; uint32_t after[] = { list, (uint32_t)(place - 2) };      // 404120 counts what is allowed in the list, 403F10 finds the next one after a place (from 0; 0 also when there is none)
+    int yes = hle_call_guest(0x404120, 0, NULL) > 0 && (int)hle_call_guest(0x403F10, 2, after) == place - 1; G32(0x7056EC) = was; return yes;
+}
+static void build(uint32_t list, int place) { int32_t was = G32(0xD3B198); G32(0x7056EC) = (int32_t)list; G32(0xD3B198) = place; hle_call_guest(0x405200, 0, NULL); G32(0xD3B198) = was; }       // a click on that place
 static int can(int i) {
-    if (!port_running()) return 0; if (A[i].where & ANYWHERE) return 1; if (!(A[i].where & here())) return 0; if (A[i].kind != OURS) return 1;
+    if (!port_running()) return 0; if (A[i].where & ANYWHERE) return 1; if (!(A[i].where & here())) return 0; if (A[i].kind == BUILD) return G32(0x605A3C) != 1 && allowed(A[i].arg, (int)A[i].arg2); if (A[i].kind != OURS) return 1;
     char h[1200]; return A[i].arg == UNDO ? G32(0xBC968C) == 1 && G32(0xBC9694) == 1 : A[i].arg == QUICK_LOAD ? quick_file(h, sizeof h) : 1;
 }
 static void quick(int load) {                                      // the Save and Load pages' own button, with the name filled in
@@ -111,6 +136,7 @@ static void run(int i) {
     if (a->kind == CHAR) {
         hle_post_message(h, 0x102, a->arg, 1); int s = G32(0xE38E6C) + (a->arg == ']' ? 10 : -10); char t[40]; if (a->arg == '[' || a->arg == ']') snprintf(t, sizeof t, "Speed %d%%", s < 10 ? 10 : s > 100 ? 100 : s), port_note(t);
     } else if (a->kind == KEY) port_key(1, a->arg), port_key(0, a->arg);
+    else if (a->kind == BUILD) build(a->arg, (int)a->arg2);
     else if (a->kind == CALL) { hle_call_guest(a->arg, 1, &a->arg2); if (a->arg == 0x416B10) { char t[40]; snprintf(t, sizeof t, "Bookmark %d set", a->arg2 + 1); port_note(t); } }
     else switch (a->arg) {
         case QUICK_SAVE: quick(0); break; case QUICK_LOAD: quick(1); break; case SAVE: hle_call_guest(0x402540, 0, NULL); break; case LOAD: hle_call_guest(0x402450, 0, NULL); break; case UNDO: hle_call_guest(0x406010, 0, NULL); break;
@@ -131,7 +157,7 @@ int port_menus_key(NSEvent *e, int mine) {
     if (i < 0 && m && !(m & COMMAND)) i = find(c, w);              // Shift and the others change nothing for a key that has no action with them; the game itself makes Control with an arrow a faster one
     if (i < 0) { if (m & COMMAND) return 0; for (int j = 0; j < N; j++) if (A[j].id && standard[j] == c && (A[j].where & (w | ANYWHERE))) return held[c] = 1; return c == 96; }        // the key of an action that has another one now. F5 moved the game's window in Windows
     if (A[i].kind == KEY && !(m & COMMAND)) { port_key(1, held[c] = (uint8_t)A[i].arg); return 1; }
-    if (!(m & COMMAND)) held[c] = 1; if (!e.isARepeat || A[i].arg == '[' || A[i].arg == ']') want(i); return 1;
+    if (!(m & COMMAND)) held[c] = 1; if (!e.isARepeat || (A[i].kind == CHAR && (A[i].arg == '[' || A[i].arg == ']'))) want(i); return 1;
 }
 
 // ---- the menus
@@ -209,7 +235,7 @@ void port_menus_start(NSMenu *bar, NSMenu *app, NSMenu *view) {
     game = [[NSMenu alloc] initWithTitle:@"Game"]; game.delegate = me; game.autoenablesItems = NO; groups = [NSMutableArray new]; NSMenu *m = game;
     for (int i = 0; i < N; i++) {
         if (!A[i].id) { if (!strcmp(A[i].title, "Screen")) break; if (i == 0) continue; if (m == game) [game addItem:NSMenuItem.separatorItem]; m = [[NSMenu alloc] initWithTitle:@(A[i].title)]; m.delegate = me; m.autoenablesItems = NO; [game addItemWithTitle:m.title action:nil keyEquivalent:@""].submenu = m; [groups addObject:m]; continue; }
-        if (!strcmp(A[i].id, "quicksave") || !strcmp(A[i].id, "undo") || !strcmp(A[i].id, "water") || !strcmp(A[i].id, "turnleft") || !strcmp(A[i].id, "go1") || !strcmp(A[i].id, "set1") || !strcmp(A[i].id, "leave")) [m addItem:NSMenuItem.separatorItem];
+        if (!strcmp(A[i].id, "quicksave") || !strcmp(A[i].id, "undo") || !strcmp(A[i].id, "water") || !strcmp(A[i].id, "turnleft") || !strcmp(A[i].id, "go1") || !strcmp(A[i].id, "set1") || !strcmp(A[i].id, "leave") || !strcmp(A[i].id, "statue1") || !strcmp(A[i].id, "bridge") || !strcmp(A[i].id, "firehouse") || !strcmp(A[i].id, "bazaar") || !strcmp(A[i].id, "school")) [m addItem:NSMenuItem.separatorItem];
         NSMenuItem *it = [m addItemWithTitle:@(A[i].title) action:@selector(pick:) keyEquivalent:@""]; it.target = me; it.tag = i;
     }
     [game addItem:NSMenuItem.separatorItem]; [game addItemWithTitle:@"Change Shortcuts…" action:@selector(showKeys:) keyEquivalent:@""].target = me; NSMenuItem *g = [[NSMenuItem alloc] initWithTitle:@"Game" action:nil keyEquivalent:@""]; g.submenu = game; [bar insertItem:g atIndex:1];

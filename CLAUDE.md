@@ -2,7 +2,7 @@
 
 Goal: run Pharaoh Gold (Pharaoh + Cleopatra, GOG release) natively on the Mac by static recompilation: translate the x86 code in `Pharaoh.exe` to C with pcrecomp, then compile it against our own Mac host code.
 
-State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded, and cities of 120,000 to 142,000 people run at full speed. `Pharaoh.app` is made from a player's own copy by `Pharaoh Installer.app` or `build.sh` (`docs/mac-app-results.md`); nothing is published yet. The game fills the whole screen (`docs/full-screen-results.md`), has trackpad controls (`docs/trackpad-results.md`), and has Mac menus for screen sizes, windowed mode and changeable shortcuts (`docs/menus-results.md`). Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
+State: the game runs in a Mac window with sound and films; the first mission can be played, saved and loaded, and cities of 120,000 to 142,000 people run at full speed. `Pharaoh.app` is made from a player's own copy by `Pharaoh Installer.app` or `build.sh` (`docs/mac-app-results.md`); nothing is published yet. The game fills the whole screen (`docs/full-screen-results.md`), has trackpad controls (`docs/trackpad-results.md`), and has Mac menus for screen sizes, windowed mode and changeable shortcuts (`docs/menus-results.md`). A Cleopatra mission, a battle and an obelisk were tried, no whole campaign: `docs/played-results.md`. Results, what is unchecked and what comes next: `docs/first-mission-results.md`. Earlier phase: `docs/feasibility-results.md`. Cities to test with: `docs/test-cities.md`. Update this line as phases finish, and put results in `docs/`.
 
 ## Layout
 
@@ -23,6 +23,7 @@ State: the game runs in a Mac window with sound and films; the first mission can
 - After a change in `port/` only: `make -f port/Makefile -j10`. Play with `port/play.sh`; saves go to `work/port/user`.
 - `tools/drive.sh` plays the game from the command line, silent, behind other windows and with its own saves, and leaves a picture in `work/port/drive.png`. The verbs and the other test variables (`SHOTS`, `PEEK`, `POKE`, `RECORD`) are described at the top of `port/screen.m` and in `port/coreaudio.c`. Menus need a `move` onto an entry before the `click`. `tools/soundcmp.py` compares recorded sound with the game's files.
 - The Game menu, the Shortcuts window and all keys come from one table, `A[]` in `port/menus.m`. Tests start with empty preferences; `PREFS=<name>` keeps them under that name (remove them afterwards with `defaults delete <name>`).
+- `FAST=1` takes away the limit at the 100% speed setting, so a test gets through a game year in about half a minute.
 - `TRACE=calls` lists the Windows calls, `HLE_FILETRACE=1` the files.
 - `port/wide.py` turns the game's 1024x768 into the size of the Mac's screen, by changing numbers in the translated code after lifting. After a change there: `python3 port/wide.py work/lift/gen2 && port/lift_cc.sh work/lift/gen2 work/lift/obj2`, then `make`. `SCREEN=1024x768` gives a test the old size, or any other.
 - `port/patch_runtime.py` makes our changed copies of pcrecomp's runtime files in `work/port/gen`: change the runtime there.

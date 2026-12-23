@@ -300,7 +300,8 @@ static void scripted(const char *s) {
 // The game never waits: between two steps of its clocks it draws the same picture again and again, unseen. So sleep until the next step is due, or an event comes.
 // Its clocks (all in ms): a picture every 50, a step of the city by the speed setting, a step of the scrolling map by the scroll setting.
 // At 100% the city and the map may step on every turn of the game's loop: in 1999 the PC's own slowness was the limit. TURN is ours, in seconds, also for every page but the city (1): at most 62 steps a second (at 90% the game's own table makes 45).
-#define TURN 0.016
+static double turn_time(void) { static double t = -1; if (t < 0) t = getenv("FAST") ? 0 : 0.016; return t; }      // FAST=1: for tests, no waiting at 100%
+#define TURN turn_time()
 static void rest(double left) {
     static int32_t turn; static double began; int32_t n = G32(0xE390EC);
     int scrolling = G32(0xE38DCC); if (n != turn) { turn = n; seen = port_seen, port_seen = 0; if (seen & 1) list_page = G8(0xE38DDA), list_turn = n; double t = TURN - (port_seconds() - began); if (t > 0 && (scrolling || G32(0xE38E6C) > 90 || G8(0xE38DDA) != 1)) { hle_block_begin(); usleep((useconds_t)(t * 1e6)); hle_block_end(); } began = port_seconds(); }

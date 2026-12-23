@@ -1,21 +1,75 @@
 # Mac port for Pharaoh and Cleopatra
 
-Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for Macs with Apple silicon, made from **your own copy of the game**. This repository contains none of the game's files.
+Pharaoh, the 1999 city builder, and its expansion Cleopatra, as a native app for Macs with Apple silicon. An installer makes the app on your Mac from **your own copy of the game**. This repository and the installer contain none of the game's files.
 
-**It isn't ready for players yet.** The game runs in full screen or in a window, with sound, films, trackpad controls, a choice of screen sizes and shortcuts you can change, but only the first mission has been tested. State and results: [docs/first-mission-results.md](docs/first-mission-results.md).
+![A finished obelisk between statues and gardens, next to a small village](docs/city.jpg)
 
-## Make the app
+## What you need
 
-You need a Mac with Apple silicon, Apple's command line tools (`xcode-select --install`) and Pharaoh + Cleopatra from GOG.com, version 2.1.0.15. For the setup program you also need innoextract (`brew install innoextract`); for a folder with the installed game you don't.
+- A Mac with Apple silicon, macOS 26 or later, 3 GB of free space and an internet connection. So far it has only been tried on one Mac, with macOS 27.
+- Pharaoh + Cleopatra **from GOG.com, version 2.1.0.15**: the offline installer for Windows (`.exe`), or the folder it is installed in. Other editions, such as Steam or the CDs, are refused.
+- Apple's command line tools. If you don't have them, the installer opens Apple's window for them.
 
-```bash
+## Install
+
+1. Download `Pharaoh Installer.zip` from [the releases](https://github.com/ostoich/pharaoh-mac/releases/latest) and open it.
+2. Open the installer.
+3. If Apple's window about command line tools appears, choose Install there. Then choose your copy of the game.
+
+It takes a few minutes and puts Pharaoh in your Applications folder. Your own copy is only read.
+
+## Play
+
+The game fills the whole screen. **Save before you quit with Command-Q: it doesn't ask.**
+
+- **Trackpad:** slide two fingers to move the map, twist to turn it, click with two fingers for a right click.
+- **Menus in full screen:** hold Command for a moment, or push the pointer against the top of the screen.
+- **Screen size and window:** the View menu.
+- **Keys:** press Command-comma to see and change them.
+
+## What has been played
+
+| | |
+|---|---|
+| Played | The first mission; the start of the first Cleopatra mission; a battle; an obelisk, from the quarry to the finished monument; cities of up to 142,000 people made by fans |
+| Not played | A whole campaign, most missions, pyramids and the other large monuments, battles at sea, the Mission Editor |
+
+The app runs the original game's own code, translated for the Mac, so the rest should work too. If it doesn't, please [report it](https://github.com/ostoich/pharaoh-mac/issues). The details are in [the results](docs/played-results.md).
+
+## Saved games
+
+Pharaoh > Show Saved Games in Finder opens the folder they are in. Each family has its own folder there:
+
+```
+~/Library/Application Support/Pharaoh/game/Save
+```
+
+To go on with a city from Windows, make a family in the game, then copy the `.sav` file into the family's folder.
+
+## Update
+
+Quit the game, download the new installer and open it. Your saves and settings stay.
+
+## Build it yourself
+
+The same without the installer. Name the folder the app should go in, then your copy of the game. To update after `git pull`, the first one is enough. For the `.exe` you also need innoextract (`brew install innoextract`).
+
+```sh
+git clone https://github.com/ostoich/pharaoh-mac.git
+cd pharaoh-mac
 ./build.sh "/Applications" "/path/to/setup_pharaoh_gold_2.1.0.15.exe"
 ```
 
-Your saved games are in `~/Library/Application Support/Pharaoh`. To update the app later: `git pull`, then `./build.sh "/Applications"`.
+## If something goes wrong
+
+If the installer stops, it says why, and goes on from there when you try again. If the game stops, look at the end of `~/Library/Logs/Pharaoh.log`, and send that when you report a problem. Never send the app or the game's files.
+
+## Thanks
+
+This port uses [pcrecomp](https://github.com/sp00nznet/pcrecomp) by sp00nznet and its contributors. I also used [Capstone](https://www.capstone-engine.org), [pefile](https://github.com/erocarrera/pefile), [Unicorn](https://www.unicorn-engine.org) and [Ghidra](https://ghidra-sre.org) to read the game's code and test the result. The way of testing comes from [Exhume](https://github.com/abedegno/exhume). The installer uses [innoextract](https://constexpr.org/innoextract/) to open GOG's setup file.
 
 ## Legal
 
 This project is not affiliated with or endorsed by the developers or publishers of Pharaoh. Pharaoh, Cleopatra and related names are trademarks of their owners. You need a legally obtained copy of the game.
 
-The code and documents here are under the [MIT licence](LICENSE), which does not cover the game or any part of it. They use [pcrecomp](https://github.com/sp00nznet/pcrecomp) (MIT), which keeps its own licence.
+The code and documents here are under the [MIT licence](LICENSE), which does not cover the game or any part of it, nor the picture above. They use [pcrecomp](https://github.com/sp00nznet/pcrecomp) (MIT), which keeps its own licence.
