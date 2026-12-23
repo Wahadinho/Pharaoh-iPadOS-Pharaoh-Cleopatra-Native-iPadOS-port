@@ -80,6 +80,8 @@ S.append((0x51E9C2, 'PUSH32(esp, 9)', 'PUSH32(esp, port_h > 768 ? 0 : 9)'))
 sub('port_w - 24', '0x3E8u', 0x51FE17, 0x53712A)
 # the window about a building
 sub('port_h / 2 + 12', '0x18Cu', 0x4F889E); sub('port_h - 8', '0x2F8u', 0x4F88B5); sub('248 + (port_w - 1024) / 2', '0xF8u', 0x4F88D0)
+# the list of Egyptian names for a new family: its box (520D00) and where its names can be clicked (4D81A3)
+sub('302 + (port_w - 1024) / 2', '0x12Eu', 0x520D0B, 0x4D81AE); sub('174 + (port_h - 768) / 2', '0xAEu', 0x520D10, 0x4D81B3)
 # the bar at the top keeps to the right edge, with money, people and date
 S.append((0x536698, 'PUSH32(esp, 0)', f'PUSH32(esp, {DX})'))
 for a, v in ((0x51F4C4, 0x1EF), (0x51F4CC, 0x1ED), (0x51F4D6, 0x27D), (0x51F4E0, 0x375), (0x51F515, 0x1F5), (0x51F549, 0x285), (0x51F582, 0x28B), (0x51F5B7, 0x373), (0x51F5CB, 0x373)): sub(f'(0x{v:X}u + {DX})', f'0x{v:X}u', a)
