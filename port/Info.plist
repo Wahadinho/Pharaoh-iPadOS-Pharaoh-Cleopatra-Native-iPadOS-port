@@ -8,7 +8,7 @@
 	<key>CFBundleIdentifier</key><string>io.github.ostoich.pharaoh-mac</string>
 	<key>CFBundleName</key><string>Pharaoh</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.0.1</string>
+	<key>CFBundleShortVersionString</key><string>1.0.2</string>
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.strategy-games</string>
 	<key>NSHighResolutionCapable</key><true/>
