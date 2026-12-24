@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.o
+*.a
+*.ipa
+*.log
+work/
+game/
+original/
+build/
+DerivedData/
+build_ios/*
+!build_ios/compile_ios.py
